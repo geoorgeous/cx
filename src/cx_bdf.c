@@ -20,7 +20,7 @@
 
 static const char* cx_tok_next(const char** pp, size_t* p_out_len);
 static int         cx_tok_cmp(const char* p_token, const char* s);
-static long        cx_tok_strtol(const char* p_token, size_t token_len);
+static int32_t     cx_tok_strtol(const char* p_token, size_t token_len);
 static void        cx_bdf_allocate_buf(struct cx_bdf* p_bdf, const char* p_font_name, size_t font_name_len);
 
 int cx_bdf_parse(const char* s_bdf_buf, struct cx_bdf* p_out_bdf) {
@@ -219,9 +219,9 @@ int cx_tok_cmp(const char* p_token, const char* s) {
 	}
 }
 
-int64_t cx_tok_strtol(const char* p_token, size_t token_len) {
+int32_t cx_tok_strtol(const char* p_token, size_t token_len) {
 	char* p_end;
-	int64_t val = (int64_t)strtol(p_token, &p_end, 10);
+	int32_t val = strtol(p_token, &p_end, 10);
 	if ((p_end == p_token) || ((size_t)(p_end - p_token) != token_len)) {
 		return 0;
 	}

@@ -356,7 +356,7 @@ void cx_mesh_gen_hemisphere(
 	const uint16_t rings, const uint16_t segments,
 	struct cx_mesh_data* p_out) {
 
-	const size_t num_vertices = (size_t)(segments * rings + 1);
+	const uint32_t num_vertices = segments * rings + 1;
 	const size_t vertex_size = sizeof(float) * 6;
 	const size_t vertices_size = num_vertices * vertex_size;
 	float* const p_vertices = malloc(vertices_size);
@@ -393,7 +393,7 @@ void cx_mesh_gen_hemisphere(
 		}
 	}
 
-	const size_t num_indices = (size_t)(segments * 3 + (rings - 1) * segments * 6);
+	const uint32_t num_indices = segments * 3 + (rings - 1) * segments * 6;
 	const size_t indices_size = num_indices * sizeof(uint16_t);
 	uint16_t* const p_indices = malloc(indices_size);
 	uint16_t* p_i = p_indices;
@@ -696,7 +696,7 @@ void cx_mesh_gen_from_halfedge_mesh(
 			.draw_mode = CX_MESH_DRAW_MODE_triangles
 		},
 		.p_vertex_buffers   = malloc(sizeof(*p_out->p_vertex_buffers)),
-		.vertex_count       = vertices.length_,
+		.vertex_count       = (uint32_t)vertices.length_,
 	};
 
 	*p_out->p_vertex_buffers = (struct cx_mesh_vertex_buffer) {

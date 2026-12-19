@@ -81,7 +81,7 @@ int cx_app_init(
 
 	enum cx_error err;
 
-	srand(time(CX_NULL));
+	srand((unsigned int)time(CX_NULL));
 
 	err = platform_window_create(
 		window_width, window_height,
