@@ -1,3 +1,4 @@
+#include "cx_logging.h"
 #include "platform_window.win32.h"
 #include "platform_window.h"
 
@@ -266,6 +267,14 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
 			break;
 		}
 
+        case WM_CHAR: {
+            if (p_window->f_callback_on_char_) {
+                uint32_t charcode = (uint32_t)wparam;
+                p_window->f_callback_on_char_(p_window, p_window->p_callback_on_char_user_ptr_, charcode);
+            }
+            break;
+        }
+
 		case WM_SETCURSOR: {
 			DefWindowProc(hwnd, msg, wparam, lparam);
 			break;
@@ -302,6 +311,7 @@ enum key vk_to_key(WORD vk) {
 		case VK_UP:       return KEY_up;
 		case VK_DOWN:     return KEY_down;
 		case VK_DELETE:   return KEY_delete;
+        case VK_OEM_8:    return KEY_grave;
 	}
 
     CX_LOG_FMT(WARNING, PLATFORM_WINDOW, "Unknown key: %d\n", vk);
