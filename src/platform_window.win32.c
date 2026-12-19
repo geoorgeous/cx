@@ -304,5 +304,7 @@ enum key vk_to_key(WORD vk) {
 		case VK_DELETE:   return KEY_delete;
 	}
 
+    CX_LOG_FMT(WARNING, PLATFORM_WINDOW, "Unknown key: %d\n", vk);
+
 	return KEY_unknown;
 }
