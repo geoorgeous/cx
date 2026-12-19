@@ -104,7 +104,7 @@ void cx_io_filepath_stem_cpy(const char* s_filename, char* s_out, size_t* p_out_
 		return;
 	}
 	
-	strncpy(s_out, p_filepath_stem, *p_out_len);
+    cx_strlcpy(p_filepath_stem, s_out, *p_out_len + 1);
 }
 
 void cx_io_filepath_join(const char* s_a, const char* s_b, char* s_out) {
