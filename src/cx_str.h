@@ -49,6 +49,18 @@ static inline char* cx_stpcpy(char* p_dst, const char* s_src) {
 	return p_dst;
 }
 
+static inline size_t cx_strlcpy(const char* s_src, char* s_dst, size_t dst_size) {
+    size_t src_len = strlen(s_src);
+
+    if (dst_size) {
+        size_t copy_len = src_len < dst_size - 1 ? src_len : dst_size - 1;
+        memcpy(s_dst, s_src, copy_len);
+        s_dst[copy_len] = '\0';
+    }
+
+    return src_len;
+}
+
 static inline size_t cx_strnlen(const char* s, size_t n) {
 	size_t len = 0;
 	for(; len < n && *s++; len++);
