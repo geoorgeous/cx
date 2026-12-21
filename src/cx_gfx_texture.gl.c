@@ -104,6 +104,44 @@ void cx_gfx_texture_destroy(struct cx_gfx_texture* p_texture) {
 	*p_texture = (struct cx_gfx_texture){0};
 }
 
+void cx_gfx_texture_resize(struct cx_gfx_texture* p_texture, uint32_t width, uint32_t height) {
+    if (width == 0 || height == 0) {
+        return;
+    }
+
+    if (p_texture->width_ == width && p_texture->height_ == height) {
+        return;
+    }
+
+	struct cx_gfx_texture_gl_internals* p_internals = (void*)p_texture->bytes_;
+
+	glBindTexture(GL_TEXTURE_2D, p_internals->id);
+
+	const GLint gl_internal_format = gl_pixel_format_table[p_texture->pixel_format_];
+	
+	GLint gl_pixel_format;
+	GLint gl_pixel_type;
+	get_valid_pixel_transfer_params_for_format(gl_internal_format, &gl_pixel_format, &gl_pixel_type);
+
+	glTexImage2D(
+		GL_TEXTURE_2D,
+		0,
+		gl_internal_format,
+		(GLsizei)width,
+		(GLsizei)height,
+		0,
+		(GLenum)gl_pixel_format,
+		(GLenum)gl_pixel_type,
+		0);
+	
+	CX_LOG_FMT(INFO, GFX_TEXTURE,
+		"Texture resized: old=(%ux%u), new=(%ux%u)\n",
+		p_texture->width_, p_texture->height_, width, height);
+
+    p_texture->width_ = width;
+    p_texture->height_ = height;
+}
+
 void cx_gfx_texture_set_data(
 	const struct cx_gfx_texture* p_texture,
 	const void* p_data,

@@ -22,6 +22,8 @@ enum cx_error cx_gfx_texture_create(
 
 void cx_gfx_texture_destroy(struct cx_gfx_texture* p_texture);
 
+void cx_gfx_texture_resize(struct cx_gfx_texture* p_texture, uint32_t width, uint32_t height);
+
 void cx_gfx_texture_set_data(
 	const struct cx_gfx_texture* p_texture,
 	const void* p_data,
