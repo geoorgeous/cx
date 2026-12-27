@@ -67,6 +67,7 @@ static struct {
 
 	struct cx_world world;
 	struct physics_world physics_world;
+    int b_simulate;
 
 	struct cx_object_id_capturer object_id_capturer;
 
@@ -457,6 +458,14 @@ void cx_ed_world_editor_update(double dt_seconds) {
 	}
 
 	cx_world_compute_transforms(&ed.world);
+
+    if(input_frame_is_key_pressed(KEY_p)) {
+        ed.b_simulate = !ed.b_simulate;
+    }
+
+    if (ed.b_simulate) {
+        physics_world_step(&ed.physics_world, (float)dt_seconds);
+    }
 }
 
 void cx_ed_world_editor_draw(const struct cx_gfx_framebuffer* p_fb, uint32_t fb_width, uint32_t fb_height) {
