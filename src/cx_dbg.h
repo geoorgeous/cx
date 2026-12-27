@@ -1,10 +1,6 @@
 #ifndef CX_DBG_H
 #define CX_DBG_H
 
-#include <stdlib.h>
-
-#include "cx_logging.h"
-#include "cx_macro.h"
 
 #ifdef NDEBUG
 
@@ -14,6 +10,11 @@
 #define CX_ASSERT_MSG_FMT(X, LOG_CAT, MSG, ...) ((void)(X))
 
 #else
+
+#include <stdlib.h>
+
+#include "cx_logging.h"
+#include "cx_macro.h"
 
 #define CX_DBG(X) \
 	do { \
