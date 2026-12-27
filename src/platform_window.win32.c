@@ -72,6 +72,16 @@ cx_result platform_window_create(
 
 	p_internals->hwnd = hwnd;
 
+#ifdef CX_WIN32_DWM
+    // Dark title bar
+    BOOL dark = TRUE;
+    DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+
+    // Native Mica backdrop
+    enum DWM_SYSTEMBACKDROP_TYPE backdrop = DWMSBT_AUTO;
+    DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(backdrop));
+#endif
+
 	return CX_SUCCESS;
 }
 

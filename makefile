@@ -25,12 +25,12 @@ ifeq ($(OS),Windows_NT)
 CMD_RUN        = .\$(subst /,\,$(1))
 CMD_MKDIR      = if not exist "$(1)" (mkdir "$(1)")
 CMD_RMDIR      = if exist "$(1)" rmdir /q /s "$(1)"
-LDLIBS         += user32 opengl32 gdi32
+LDLIBS         += user32 opengl32 gdi32 dwmapi
 SANITIZER_OPTS += address
 SHELL          := cmd.exe
 .SHELLFLAGS    := /C
 TARGET_OUTPUT  := $(addsuffix .exe,$(TARGET_OUTPUT))
-CFLAGS         += -DPLATFORM_WIN32 -D_CRT_SECURE_NO_WARNINGS
+CFLAGS         += -DPLATFORM_WIN32 -D_CRT_SECURE_NO_WARNINGS -DCX_WIN32_DWM
 else
 CMD_RUN        = ./$(1)
 CMD_MKDIR      := mkdir -p $(1)
