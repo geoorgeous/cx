@@ -118,6 +118,13 @@ int cx_app_init(
 	int argc,
 	const char** argv) {
 
+    if (argc > 0) {
+        CX_LOG(INFO, DONTCARE, "Arguments:\n");
+        for (int i = 0; i < argc; ++i) {
+            CX_LOG_FMT(INFO, DONTCARE, "  [%d]: '%s'\n", i, argv[i]);
+        }
+    }
+
 	enum cx_error err;
 
 	srand((unsigned int)time(CX_NULL));
