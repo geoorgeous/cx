@@ -14,20 +14,22 @@
 #define CX_U8_FROM_F32_PERCENT(F32) ((uint8_t)((F32) * 0xff))
 #define CX_F32_PERCENT_FROM_U8(U8) (((float)(U8)) / 0xff)
 
-#define CX_COLOR_NONE                 ((u32_r8g8b8a8)0x00000000)
-#define CX_COLOR_BLACK                ((u32_r8g8b8a8)0x000000ff)
-#define CX_COLOR_WHITE                ((u32_r8g8b8a8)0xffffffff)
-#define CX_COLOR_RED                  ((u32_r8g8b8a8)0xff0000ff)
-#define CX_COLOR_GREEN                ((u32_r8g8b8a8)0x00ff00ff)
-#define CX_COLOR_BLUE                 ((u32_r8g8b8a8)0x0000ffff)
-#define CX_COLOR_YELLOW               ((u32_r8g8b8a8)0xffff00ff)
-#define CX_COLOR_MAGENTA              ((u32_r8g8b8a8)0xff00ffff)
-#define CX_COLOR_CYAN                 ((u32_r8g8b8a8)0x00ffffff)
+#define CX_COLOR_NONE                 ((uint32_r8g8b8a8)0x00000000)
+#define CX_COLOR_BLACK                ((uint32_r8g8b8a8)0x000000ff)
+#define CX_COLOR_WHITE                ((uint32_r8g8b8a8)0xffffffff)
+#define CX_COLOR_RED                  ((uint32_r8g8b8a8)0xff0000ff)
+#define CX_COLOR_GREEN                ((uint32_r8g8b8a8)0x00ff00ff)
+#define CX_COLOR_BLUE                 ((uint32_r8g8b8a8)0x0000ffff)
+#define CX_COLOR_YELLOW               ((uint32_r8g8b8a8)0xffff00ff)
+#define CX_COLOR_MAGENTA              ((uint32_r8g8b8a8)0xff00ffff)
+#define CX_COLOR_CYAN                 ((uint32_r8g8b8a8)0x00ffffff)
 
 #define CX_COLOR_R(COLOR) ((COLOR).rgba[0])
 #define CX_COLOR_G(COLOR) ((COLOR).rgba[1])
 #define CX_COLOR_B(COLOR) ((COLOR).rgba[2])
 #define CX_COLOR_A(COLOR) ((COLOR).rgba[3])
+
+typedef uint32_t uint32_r8g8b8a8;
 
 struct cx_color {
 	float rgba[4];
