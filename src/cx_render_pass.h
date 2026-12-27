@@ -45,7 +45,7 @@ struct cx_render_pass_execute_info {
 };
 
 struct cx_render_pass_data {
-	void* p_data;
+	const void* p_data;
 };
 
 struct cx_render_command {
