@@ -183,9 +183,3 @@ void cx_io_dir_enumerate_recursive(const char* s_dir, cx_io_dir_enumerate_cb_fn 
 
 	cx_io_dir_close(&dir);
 }
-
-#ifdef PLATFORM_WIN32
-#include "cx_io.win32.c"
-#else
-#include "cx_io.posix.c"
-#endif

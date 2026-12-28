@@ -92,7 +92,7 @@ int cx_ed_app_init(int argc, const char** argv) {
 
 	struct cx_asset_ref ref;
 
-	//cx_ed_import_file("res/test.glb", &ref);
+	cx_ed_import_file("res/test.glb", &ref);
 	
 	cx_ed_asset_library_scan_dir("./res");
 	cx_ed_asset_library_add_file("./testworld.cxasset", &ref);

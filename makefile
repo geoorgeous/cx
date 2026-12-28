@@ -1,50 +1,21 @@
-CC          := clang
-SRC_DIR     := src
-TARGET      ?= runtime
-MODE        ?= debug
-BUILD_DIR   := build
-OUT_DIR     := $(BUILD_DIR)/$(TARGET)/$(MODE)
-OBJ_DIR     := $(OUT_DIR)/obj
-BIN_DIR     := $(OUT_DIR)/bin
-JOBS        ?= 8
-MAKEFLAGS   += --no-print-directory -j$(JOBS)
-
-ifneq ($(JOBS),1)
-endif
-
-ifeq ($(TARGET),runtime)
-TARGET_NAME ?= cx
-else ifeq ($(TARGET),editor)
-TARGET_NAME ?= cx-ed
-endif
-
-TARGET_OUTPUT := $(BIN_DIR)/$(TARGET_NAME)
-
-# Platform specific configuration
-ifeq ($(OS),Windows_NT)
-CMD_RUN        = .\$(subst /,\,$(1))
-CMD_MKDIR      = if not exist "$(1)" (mkdir "$(1)")
-CMD_RMDIR      = if exist "$(1)" rmdir /q /s "$(1)"
-LDLIBS         += user32 opengl32 gdi32 dwmapi
-SANITIZER_OPTS += address
-SHELL          := cmd.exe
-.SHELLFLAGS    := /C
-TARGET_OUTPUT  := $(addsuffix .exe,$(TARGET_OUTPUT))
-CFLAGS         += -DPLATFORM_WIN32 -D_CRT_SECURE_NO_WARNINGS -DCX_WIN32_DWM
-else
-CMD_RUN        = ./$(1)
-CMD_MKDIR      := mkdir -p $(1)
-CMD_RMDIR      := rm -rf $(1)
-LDLIBS         += m GL X11
-SANITIZER_OPTS += address,undefined,leak,alignment,nonnull-attribute,pointer-overflow,return
-LDFLAGS_debug  += -rdynamic
-endif
+CC        := clang
+MODE      ?= debug
+TARGET    ?= editor
+SRC_DIR   ?= src
+BUILD_DIR ?= build
+OUT_DIR   ?= $(BUILD_DIR)/$(TARGET)_$(MODE)
+OBJ_DIR   ?= $(OUT_DIR)/obj
+BIN_DIR   ?= $(OUT_DIR)/bin
+JOBS      ?= 8
+MAKEFLAGS += -j$(JOBS)
 
 CFLAGS += \
+    -I$(SRC_DIR) \
 	-ffp-contract=off \
 	-fno-common \
 	-fstrict-flex-arrays=3 \
-	-Wall -Wextra \
+	-Wall \
+	-Wextra \
 	-Waggregate-return \
 	-Walloca \
 	-Wbad-function-cast \
@@ -76,14 +47,15 @@ CFLAGS += \
 	-Wunused \
 	-Wwrite-strings \
 	-Wvla \
-	-MMD -MP \
-	-std=c99 -pedantic-errors
+	-MMD \
+	-MP \
+	-std=c99 \
+	-pedantic-errors \
+	-Wswitch-default \
+	-Wswitch-enum \
+	-Wpadded
 
-	#-Wswitch-default \
-	#-Wswitch-enum \
-	#-Wpadded \
-
-CFLAGS_release += \
+CFLAGS_RELEASE += \
 	-DNDEBUG \
 	-fdata-sections \
 	-ffunction-sections \
@@ -93,93 +65,164 @@ CFLAGS_release += \
 	-flto \
 	-O2
 
-CFLAGS_debug += \
-	-fsanitize=$(SANITIZER_OPTS) \
+CFLAGS_DEBUG += \
 	-fno-omit-frame-pointer \
 	-g3 \
-	-ggdb \
 	-O0
 
-LDFLAGS_release += \
+CFLAGS_WINDOWS += \
+    -DCX_PLATFORM_WIN32 \
+    -D_CRT_SECURE_NO_WARNINGS \
+    -DCX_WIN32_DWM
+
+CFLAGS_WINDOWS_RELEASE +=
+
+CFLAGS_WINDOWS_DEBUG += \
+    -fsanitize=address
+
+CFLAGS_LINUX += \
+    -DCX_PLATFORM_LINUX
+
+CFLAGS_LINUX_RELEASE +=
+
+CFLAGS_LINUX_DEBUG += \
+    -fsanitize=address,undefined,leak,alignment,nonnull-attribute,pointer-overflow,return
+
+LDFLAGS_RELEASE += \
 	-flto \
 	-s \
 	-Wl,--gc-sections \
 	-Wl,-Map=$(TARGET_OUTPUT).map
 
-LDFLAGS_debug += \
-	-fsanitize=$(SANITIZER_OPTS)
+LDFLAGS_DEBUG +=
 
-# Do not compile platform-specific code individually:
-# We include these types of files in platform-agnostic translation units.
-# For example for Windows builds, the file 'foo.win32.c' will be included and built
-# as part of the 'foo.c' translation unit.
-SRC_IGNORE_WILDCARDS += *.posix.*  # POSIX
-SRC_IGNORE_WILDCARDS += *.x11.*    # X11 Window System
-SRC_IGNORE_WILDCARDS += *.win32.*    # Windows
-SRC_IGNORE_WILDCARDS += *.gl.*     # OpenGL
+LDFLAGS_WINDOWS +=
 
-SRC_ALL        := $(wildcard $(SRC_DIR)/*.c)
-SRC_FILTER_OUT := $(foreach x, $(SRC_IGNORE_WILDCARDS), $(wildcard $(SRC_DIR)/$(x)))
-SRC            := $(filter-out $(SRC_FILTER_OUT), $(SRC_ALL))
+LDFLAGS_WINDOWS_RELEASE +=
 
-ifeq ($(TARGET),runtime)
-SRC := $(filter-out $(SRC_DIR)/cx_ed_app.c, $(SRC))
-else ifeq ($(TARGET),editor)
-SRC := $(filter-out $(SRC_DIR)/cx_rt_app.c, $(SRC))
+LDFLAGS_WINDOWS_DEBUG += \
+    -fsanitize=address
+
+LDFLAGS_LINUX += \
+    -rdynamic
+
+LDFLAGS_LINUX_RELEASE +=
+
+LDFLAGS_LINUX_DEBUG += \
+    -fsanitize=address,undefined,leak,alignment,nonnull-attribute,pointer-overflow,return
+
+LDLIBS_WINDOWS += \
+    dwmapi \
+	gdi32 \
+	opengl32 \
+	user32
+
+LDLIBS_LINUX += \
+    m \
+	GL \
+	X11
+
+# Target-specific
+
+ifeq ($(TARGET),editor)
+    TARGET_APP_FILENAME ?= cx
+    TARGET_SRC_DIR      := editor
+else ifeq ($(TARGET),runtime)
+    TARGET_APP_FILENAME ?= cxrt
+    TARGET_SRC_DIR      := runtime
+else
+    $(error Invalid TARGET configuration: '$(TARGET)'. Options are 'editor' and 'runtime')
 endif
 
-OBJ := $(SRC:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
+TARGET_SRC_DIR := $(SRC_DIR)/$(TARGET_SRC_DIR)
 
+# Build mode-specific
+
+ifeq ($(MODE),release)
+    CFLAGS  += $(CFLAGS_RELEASE)
+    LDFLAGS += $(LDFLAGS_RELEASE)
+else ifeq ($(MODE),debug)
+    CFLAGS  += $(CFLAGS_DEBUG)
+    LDFLAGS += $(LDFLAGS_DEBUG)
+else
+    $(error Invalid MODE configuration: '$(MODE)'. Options are 'release' and 'debug')
+endif
+
+# Platform-specific
+
+SRC_FILTER_TAGS_ALL = posix win32 x11
+
+ifeq ($(OS),Windows_NT)
+    PLATFORM := Windows
+else
+    PLATFORM := $(shell uname -s)
+endif
+
+ifeq ($(PLATFORM),Windows)
+    CFLAGS  += $(CFLAGS_WINDOWS)
+    LDFLAGS += $(LDFLAGS_WINDOWS)
+    LDLIBS  += $(LDLIBS_WINDOWS)
+    ifeq ($(MODE),release)
+        CFLAGS  += $(CFLAGS_WINDOWS_RELEASE)
+        LDFLAGS += $(LDFLAGS_WINDOWS_RELEASE)
+    else ifeq ($(MODE),debug)
+        CFLAGS  += $(CFLAGS_WINDOWS_DEBUG)
+        LDFLAGS += $(LDFLAGS_WINDOWS_DEBUG)
+    endif
+    SRC_FILTER_TAGS     += win32
+    CMD_RUN              = .\$(subst /,\,$(1))
+    CMD_MKDIR            = if not exist "$(1)" (mkdir "$(1)")
+    CMD_RMDIR            = if exist "$(1)" rmdir /q /s "$(1)"
+    TARGET_APP_FILENAME := $(addsuffix .exe,$(TARGET_APP_FILENAME))
+else
+    CFLAGS  += $(CFLAGS_LINUX)
+    LDFLAGS += $(LDFLAGS_LINUX)
+    LDLIBS  += $(LDLIBS_LINUX)
+    ifeq ($(MODE),release)
+        CFLAGS  += $(CFLAGS_LINUX_RELEASE)
+        LDFLAGS += $(LDFLAGS_LINUX_RELEASE)
+    else ifeq ($(MODE),debug)
+        CFLAGS  += $(CFLAGS_LINUX_DEBUG)
+        LDFLAGS += $(LDFLAGS_LINUX_DEBUG)
+    endif
+    SRC_FILTER_TAGS    += posix x11
+    CMD_RUN             = ./$(1)
+    CMD_MKDIR          := mkdir -p $(1)
+    CMD_RMDIR          := rm -rf $(1)
+endif
+
+CFLAGS += -I$(TARGET_SRC_DIR)
 LDLIBS := $(addprefix -l,$(LDLIBS))
 
-default: all
+SRC_COMMON = $(wildcard $(SRC_DIR)/*.c)
+SRC_TARGET = $(wildcard $(TARGET_SRC_DIR)/*.c)
+SRC_ALL    = $(SRC_COMMON) $(SRC_TARGET)
+SRC_FILTERED_BY_TAG = \
+	$(foreach tag,$(SRC_FILTER_TAGS),$(filter %.$(tag).c,$(SRC_ALL)))
+SRC_UNTAGGED = \
+    $(filter-out $(foreach tag,$(SRC_FILTER_TAGS_ALL),%.$(tag).c),$(SRC_ALL))
+SRC = $(SRC_UNTAGGED) $(SRC_FILTERED_BY_TAG)
+OBJ := $(SRC:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
-	@$(CC) $(CFLAGS) $(CFLAGS_$(MODE)) -c $< -o $@
+TARGET_OUTPUT := $(BIN_DIR)/$(TARGET_APP_FILENAME)
 
-$(TARGET_OUTPUT): $(OBJ) | $(BIN_DIR)
-	@$(CC) $^ $(LDFLAGS) $(LDFLAGS_$(MODE)) $(LDLIBS) -o $@
+default: $(TARGET_OUTPUT)
 
-$(OBJ_DIR):
-	@$(call CMD_MKDIR,$(OBJ_DIR))
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
+	@$(call CMD_MKDIR,$(@D))
+	@$(CC) $(CFLAGS) -c $< -o $@
 
-$(BIN_DIR):
-	@$(call CMD_MKDIR,$(BIN_DIR))
+$(TARGET_OUTPUT): $(OBJ)
+	@$(call CMD_MKDIR,$(@D))
+	@$(CC) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
-.PHONY: all clean run release release-run debug-run gdb compile_commands
-
-all: $(TARGET_OUTPUT)
+.PHONY: clean run 
 
 clean:
 	@$(call CMD_RMDIR,$(BUILD_DIR))
 
 run: $(TARGET_OUTPUT)
-	@$(call CMD_RUN,$(TARGET_OUTPUT))
-
-release:
-	@$(MAKE) MODE=release all
-
-release-run:
-	@$(MAKE) run MODE=release
-
-debug:
-	@$(MAKE) MODE=debug all
-
-debug-run:
-	@$(MAKE) run MODE=debug
-
-# build debug target, run through gdb, and show backtrace when gdb breaks
-# (`set confirm off` disabled confirmation checks inside gdb)
-
-debug-gdb:
-	@$(MAKE) debug
-	gdb -ex "set confirm off" -ex run -ex bt --args ./$(TARGET_OUTPUT)
-
-# generate compile_commands.json compilation database for clangd lsp tooling
-
-compile_commands:
-	@bear -- make clean debug
-	@bear --append -- make TARGET=editor debug
+	$(call CMD_RUN,$(TARGET_OUTPUT) $(ARGS))
 
 # dependency includes
 

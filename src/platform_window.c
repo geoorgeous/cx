@@ -123,9 +123,3 @@ void platform_window_set_on_char_callback(
 	p_window->f_callback_on_char_ = f_callback;
 	p_window->p_callback_on_char_user_ptr_ = p_user_ptr;
 }
-
-#ifdef PLATFORM_WIN32
-#include "platform_window.win32.c"
-#else
-#include "platform_window.x11.c"
-#endif

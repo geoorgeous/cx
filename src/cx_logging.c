@@ -210,7 +210,7 @@ void cx_log_print_prefix(FILE* p_file, int log_level, const char* s_category) {
 
 void cx_log_fputs_enabled(const char* s, FILE* p_file) {
     CX_UNUSED(fputs(s, p_file));
-};
+}
 
 void cx_log_fputs_disabled(const char* s, FILE* p_file) {
     CX_UNUSED(s);
