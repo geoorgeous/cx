@@ -7,11 +7,11 @@ int cx_render_pass_build(const struct cx_render_pass_build_info* p_info, struct 
 
 	*p_out = (struct cx_render_pass){0};
 	
-	if (cx_gfx_program_create(&p_out->program) != CX_ERROR_none) {
+	if (cx_gfx_program_create(&p_out->program) != CX_SUCCESS) {
 		return 0;
 	}
 
-	if (cx_gfx_program_build(&p_out->program, &p_info->program_source) != CX_ERROR_none) {
+	if (cx_gfx_program_build(&p_out->program, &p_info->program_source) != CX_SUCCESS) {
 		return 0;
 	}
 
@@ -22,7 +22,7 @@ int cx_render_pass_build(const struct cx_render_pass_build_info* p_info, struct 
 			&p_out->pass_block) ||
 		cx_gfx_program_param_buffer_create(
 			&p_out->pass_buffer,
-			p_out->pass_block.size_) != CX_ERROR_none)) {
+			p_out->pass_block.size_) != CX_SUCCESS)) {
 		return 0;
 	}
 
@@ -33,7 +33,7 @@ int cx_render_pass_build(const struct cx_render_pass_build_info* p_info, struct 
 			&p_out->object_block) ||
 		cx_gfx_program_param_buffer_create(
 			&p_out->object_buffer,
-			p_out->object_block.size_) != CX_ERROR_none)) {
+			p_out->object_block.size_) != CX_SUCCESS)) {
 		return 0;
 	}
 	
@@ -44,7 +44,7 @@ int cx_render_pass_build(const struct cx_render_pass_build_info* p_info, struct 
 			&p_out->material_block) ||
 		cx_gfx_program_param_buffer_create(
 			&p_out->material_buffer,
-			p_out->material_block.size_) != CX_ERROR_none)) {
+			p_out->material_block.size_) != CX_SUCCESS)) {
 		return 0;
 	}
 

@@ -142,9 +142,9 @@ int cx_cmd_world_editor_toggle_runtime(
 
 CX_ACTION_DEF(set_entity_transform,
 	struct cx_world* p_world;
-	uint16_t entity_id;
 	struct transform transform_old;
 	struct transform transform;
+	uint16_t entity_id;
 );
 
 void cx_ed_action_set_entity_transform_do(void* p_ctx) {
@@ -244,18 +244,18 @@ void cx_ed_world_editor_init(struct platform_window* p_window, const char* s_wor
 	
 	glGenVertexArrays(1, &ed.gl_dummy_vao);
 
-	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/fullscreen_tri.vert", (void**)&p_vsource, 0) == CX_ERROR_none,
+	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/fullscreen_tri.vert", (void**)&p_vsource, 0) == CX_SUCCESS,
 		ED_WORLD_EDITOR);
-	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/ed_grid.frag", (void**)&p_fsource, 0) == CX_ERROR_none,
+	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/ed_grid.frag", (void**)&p_fsource, 0) == CX_SUCCESS,
 		ED_WORLD_EDITOR);
 
-	CX_ASSERT(cx_gfx_program_create(&ed.grid_program) == CX_ERROR_none,
+	CX_ASSERT(cx_gfx_program_create(&ed.grid_program) == CX_SUCCESS,
 		ED_WORLD_EDITOR);
 	CX_ASSERT(
 		cx_gfx_program_build(&ed.grid_program, &((struct cx_gfx_program_source) {
 			.s_vertex_stage_source = p_vsource,
 			.s_fragment_stage_source = p_fsource
-		})) == CX_ERROR_none,
+		})) == CX_SUCCESS,
 		ED_WORLD_EDITOR);
 
 	cx_io_file_free(p_vsource);
@@ -264,9 +264,9 @@ void cx_ed_world_editor_init(struct platform_window* p_window, const char* s_wor
 	cx_gfx_program_refl_param_block(&ed.grid_program, "blk_camera", &ed.grid_program_pblk_camera);
 	cx_gfx_program_param_buffer_create(&ed.grid_program_pbuf_camera, ed.grid_program_pblk_camera.size_);
 
-	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/lit.vert", (void**)&p_vsource, 0) == CX_ERROR_none,
+	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/lit.vert", (void**)&p_vsource, 0) == CX_SUCCESS,
 		ED_WORLD_EDITOR);
-	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/lit.frag", (void**)&p_fsource, 0) == CX_ERROR_none,
+	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/lit.frag", (void**)&p_fsource, 0) == CX_SUCCESS,
 		ED_WORLD_EDITOR);
 
 	CX_ASSERT(
@@ -286,9 +286,9 @@ void cx_ed_world_editor_init(struct platform_window* p_window, const char* s_wor
 	cx_io_file_free(p_vsource);
 	cx_io_file_free(p_fsource);
 
-	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/flat.vert", (void**)&p_vsource, 0) == CX_ERROR_none,
+	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/flat.vert", (void**)&p_vsource, 0) == CX_SUCCESS,
 		ED_WORLD_EDITOR);
-	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/flat.frag", (void**)&p_fsource, 0) == CX_ERROR_none,
+	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/flat.frag", (void**)&p_fsource, 0) == CX_SUCCESS,
 		ED_WORLD_EDITOR);
 
 	CX_ASSERT(

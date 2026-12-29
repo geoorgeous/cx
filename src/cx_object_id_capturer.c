@@ -129,9 +129,9 @@ void cx_object_id_capturer_init_statics(void) {
 
 	void* p_vsource;
 	void* p_fsource;
-	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/object_id.vert", (void**)&p_vsource, 0) == CX_ERROR_none,
+	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/object_id.vert", (void**)&p_vsource, 0) == CX_SUCCESS,
 		OBJECT_ID_CAPTURER);
-	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/object_id.frag", (void**)&p_fsource, 0) == CX_ERROR_none,
+	CX_ASSERT(cx_io_file_read_all("res/builtin/shd/object_id.frag", (void**)&p_fsource, 0) == CX_SUCCESS,
 		OBJECT_ID_CAPTURER);
 
 	const struct cx_render_pass_build_info render_pass_build_info = {

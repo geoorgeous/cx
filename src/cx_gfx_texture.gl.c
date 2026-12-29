@@ -4,7 +4,6 @@
 #include "cx_gfx_texture.gl.h"
 #include "cx_pixel_format.h"
 #include "cx_texture_sampler_settings.h"
-#include "cx_error.h"
 #include "gl.h"
 #include "cx_logging.h"
 
@@ -48,7 +47,7 @@ void get_valid_pixel_transfer_params_for_format(
 	GLint* p_out_pixel_format,
 	GLint* p_out_pixel_type);
 
-enum cx_error cx_gfx_texture_create(
+cx_result cx_gfx_texture_create(
 	struct cx_gfx_texture* p_texture,
 	uint32_t width, uint32_t height,
 	enum cx_pixel_format pixel_format) {
@@ -58,6 +57,10 @@ enum cx_error cx_gfx_texture_create(
 	GLuint id;
 
 	glGenTextures(1, &id);
+
+    if (id == 0) {
+        return CX_ERROR_GFX;
+    }
 
 	glBindTexture(GL_TEXTURE_2D, id);
 
@@ -95,7 +98,7 @@ enum cx_error cx_gfx_texture_create(
 		.id = id
 	};
 
-	return CX_ERROR_none;
+	return CX_SUCCESS;
 }
 
 void cx_gfx_texture_destroy(struct cx_gfx_texture* p_texture) {

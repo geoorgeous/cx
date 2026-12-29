@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-#include "cx_error.h"
 #include "cx_pixel_format.h"
+#include "cx_result.h"
 
 #define CX_LOG_CAT_GFX_TEXTURE "gfx:texture"
 
@@ -15,7 +15,7 @@ struct cx_gfx_texture {
 	char                 bytes_[8];
 };
 
-enum cx_error cx_gfx_texture_create(
+cx_result cx_gfx_texture_create(
 	struct cx_gfx_texture* p_texture,
 	uint32_t width, uint32_t height,
 	enum cx_pixel_format pixel_format);

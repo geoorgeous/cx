@@ -13,7 +13,6 @@
 #include "cx_component.h"
 #include "cx_console.h"
 #include "cx_console_view.h"
-#include "cx_error.h"
 #include "cx_font.h"
 #include "cx_gfx_context.h"
 #include "cx_gfx_framebuffer.h"
@@ -125,24 +124,24 @@ int cx_app_init(
         }
     }
 
-	enum cx_error err;
+	cx_result result;
 
 	srand((unsigned int)time(CX_NULL));
 
-	err = platform_window_create(
+	result = platform_window_create(
 		window_width, window_height,
 		s_name,
 		platform_window_on_created,
 		0,
 		&cx_app.window);
 
-	if (err != CX_ERROR_none) {
-		return (int)err;
+	if (result != CX_SUCCESS) {
+		return result;
 	}
 
-	err = cx_gfx_context_create(&cx_app.window, &cx_app.gfx_context);
-	if (err != CX_ERROR_none) {
-		return (int)err;
+	result = cx_gfx_context_create(&cx_app.window, &cx_app.gfx_context);
+	if (result != CX_SUCCESS) {
+		return result;
 	}
 
     cx_app.b_gfx_context_ready = CX_TRUE;
