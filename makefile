@@ -1,11 +1,20 @@
-CC        := clang
-MODE      ?= debug
+# Build target
+#   editor:  Build the cx editor application (default)
+#   runtime: Build the cx runtime application
 TARGET    ?= editor
+
+# Build mode configuration
+#   debug:   Build target in debug configuration (default)
+#   release: Build target in release configuration
+MODE      ?= debug
+
+CC        := clang
 SRC_DIR   ?= src
 BUILD_DIR ?= build
 OUT_DIR   ?= $(BUILD_DIR)/$(TARGET)_$(MODE)
 OBJ_DIR   ?= $(OUT_DIR)/obj
 BIN_DIR   ?= $(OUT_DIR)/bin
+
 JOBS      ?= 8
 MAKEFLAGS += -j$(JOBS)
 
@@ -130,7 +139,7 @@ else ifeq ($(TARGET),runtime)
     TARGET_APP_FILENAME ?= cxrt
     TARGET_SRC_DIR      := runtime
 else
-    $(error Invalid TARGET configuration: '$(TARGET)'. Options are 'editor' and 'runtime')
+    $(error Invalid TARGET value: '$(TARGET)'. Valid values are 'editor' and 'runtime')
 endif
 
 TARGET_SRC_DIR := $(SRC_DIR)/$(TARGET_SRC_DIR)
@@ -144,7 +153,7 @@ else ifeq ($(MODE),debug)
     CFLAGS  += $(CFLAGS_DEBUG)
     LDFLAGS += $(LDFLAGS_DEBUG)
 else
-    $(error Invalid MODE configuration: '$(MODE)'. Options are 'release' and 'debug')
+    $(error Invalid MODE value: '$(MODE)'. Valid values are 'release' and 'debug')
 endif
 
 # Platform-specific
@@ -205,6 +214,7 @@ OBJ := $(SRC:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 
 TARGET_OUTPUT := $(BIN_DIR)/$(TARGET_APP_FILENAME)
 
+# Build target application
 default: $(TARGET_OUTPUT)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
@@ -217,9 +227,11 @@ $(TARGET_OUTPUT): $(OBJ)
 
 .PHONY: clean run 
 
+# Delete all build artefacts
 clean:
 	@$(call CMD_RMDIR,$(BUILD_DIR))
 
+# Run the target application
 run: $(TARGET_OUTPUT)
 	$(call CMD_RUN,$(TARGET_OUTPUT) $(ARGS))
 
