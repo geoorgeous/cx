@@ -52,8 +52,7 @@ CFLAGS += \
 	-std=c99 \
 	-pedantic-errors \
 	-Wswitch-default \
-	-Wswitch-enum \
-	-Wpadded
+	-Wswitch-enum
 
 CFLAGS_RELEASE += \
 	-DNDEBUG \
