@@ -62,6 +62,24 @@ int cx_render_pass_build(const struct cx_render_pass_build_info* p_info, struct 
 	return 1;
 }
 
+void cx_render_pass_destroy(struct cx_render_pass* p_pass) {
+    cx_gfx_program_destroy(&p_pass->program);
+
+    if (p_pass->pass_buffer.size != 0) {
+        cx_gfx_program_param_buffer_destroy(&p_pass->pass_buffer);
+    }
+
+    if (p_pass->object_buffer.size != 0) {
+        cx_gfx_program_param_buffer_destroy(&p_pass->object_buffer);
+    }
+
+    if (p_pass->material_buffer.size != 0) {
+        cx_gfx_program_param_buffer_destroy(&p_pass->material_buffer);
+    }
+
+    *p_pass = (struct cx_render_pass){0};
+}
+
 void cx_render_pass_execute(
 	const struct cx_render_pass* p_pass,
 	const struct cx_render_pass_execute_info* p_info,

@@ -64,6 +64,8 @@ struct cx_render_command_buffer {
 
 int cx_render_pass_build(const struct cx_render_pass_build_info* p_info, struct cx_render_pass* p_out);
 
+void cx_render_pass_destroy(struct cx_render_pass* p_pass);
+
 void cx_render_pass_execute(
 	const struct cx_render_pass* p_pass,
 	const struct cx_render_pass_execute_info* p_info,
