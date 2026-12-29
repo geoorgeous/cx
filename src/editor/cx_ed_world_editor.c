@@ -770,6 +770,8 @@ void cx_ed_world_editor_start_runtime(void) {
 }
 
 void cx_ed_world_editor_stop_runtime(void) {
+    ed.b_runtime_mode = CX_FALSE;
+
     cx_runtime_shutdown(&ed.runtime);
     cx_runtime_renderer_free(&ed.runtime_renderer);
 }
@@ -1124,9 +1126,9 @@ int cx_cmd_world_editor_toggle_runtime(
     CX_UNUSED(p_context);
 
     if (ed.b_runtime_mode) {
-        cx_ed_world_editor_start_runtime();
-    } else {
         cx_ed_world_editor_stop_runtime();
+    } else {
+        cx_ed_world_editor_start_runtime();
     }
 
     return CX_SUCCESS;
