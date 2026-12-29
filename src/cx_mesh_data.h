@@ -67,9 +67,9 @@ enum cx_mesh_draw_mode {
 };
 
 struct cx_mesh_data_layout {
-	uint16_t num_vertex_buffers;
 	struct cx_mesh_vertex_attribute* p_attributes;
 	uint16_t num_attributes;
+	uint16_t num_vertex_buffers;
 	enum cx_mesh_vertex_index_type index_type;
 	enum cx_mesh_draw_mode draw_mode;
 };

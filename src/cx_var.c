@@ -116,6 +116,11 @@ enum cx_var_parse_result cx_var_parse(
 			}
 			break;
 		}
+
+        default: {
+            CX_LOG_FMT(ERROR, VAR, "Failed to parse var: invalid type %d\n", p_var_desc->type);
+			return CX_VAR_PARSE_RESULT_invalid_type;
+        }
 	}
 	
 	return CX_VAR_PARSE_RESULT_success;
@@ -150,22 +155,28 @@ void cx_var_try_set(const struct cx_var* p_var, const char* p_buf, size_t size) 
 			strncpy(p_var->p, val.as_str.p, val.as_str.len);
 			break;
 		}
+
 		case CX_VAR_TYPE_float: {
 			*((double*)p_var->p) = val.as_float;
 			break;
 		}
+
 		case CX_VAR_TYPE_int: {
 			*((int64_t*)p_var->p) = val.as_int;
 			break;
 		}
+
 		case CX_VAR_TYPE_bool: {
 			*((int*)p_var->p) = val.b_as_bool;
 			break;
 		}
+
 		case CX_VAR_TYPE_enum: {
 			*((int*)p_var->p) = val.p_as_enum->value;
 			break;
 		}
+
+        default: break;
 	}
 }
 
@@ -175,21 +186,25 @@ void cx_var_to_str(const struct cx_var* p_var, char* p_buf, size_t size) {
 			strncpy(p_buf, p_var->p, size - 1);
 			break;
 		}
+
 		case CX_VAR_TYPE_float: {
 			const double* p_d = p_var->p;
 			snprintf(p_buf, size - 1, "%g", *p_d);
 			break;
 		}
+
 		case CX_VAR_TYPE_int: {
 			const int64_t* p_i = p_var->p;
 			snprintf(p_buf, size - 1, "%"PRId64, *p_i);
 			break;
 		}
+
 		case CX_VAR_TYPE_bool: {
 			const int* p_b = p_var->p;
 			strncpy(p_buf, *p_b ? "true" : "false", size - 1);
 			break;
 		}
+
 		case CX_VAR_TYPE_enum: {
 			const int* p_e = p_var->p;
 			for (size_t i = 0; i < p_var->desc.type_metadata.enum_map.num_entries; ++i) {
@@ -201,5 +216,10 @@ void cx_var_to_str(const struct cx_var* p_var, char* p_buf, size_t size) {
 			strncpy(p_buf, "???", size - 1);
 			break;
 		}
+
+        default: {
+			strncpy(p_buf, "???", size - 1);
+            break;
+        }
 	}
 }

@@ -27,13 +27,13 @@ struct json_array {
 };
 
 struct json_value {
-	enum json_type type;
 	union {
 		struct json_object_table as_object_table;
 		struct json_array        as_array;
 		char*                    as_string;
 		double                   as_number;
 	} value;
+	enum json_type type;
 };
 
 struct hash_table_bucket_element {
@@ -332,44 +332,30 @@ void json_number_set(struct json_value* p_json_number, double d) {
 }
 
 void reset_value(struct json_value* p_value) {
-	switch (p_value->type) {
-		case JSON_TYPE_true: {
-			p_value->type = JSON_TYPE_false;
-			break;
-		}
+    if (p_value->type == JSON_TYPE_true) {
+        p_value->type = JSON_TYPE_false;
+    } else if (p_value->type == JSON_TYPE_object) {
+        struct json_object_table* p_tab = &p_value->value.as_object_table;
+        for (size_t i = 0; i < p_tab->n_buckets; ++i) {
+            struct hash_table_bucket_element* p_elem = p_tab->p_buckets[i].first;
+            while (p_elem) {
+                struct hash_table_bucket_element* p_next = p_elem->next;
+                reset_value(&p_elem->value);
+                free(p_elem->s_key);
+                free(p_elem);
+                p_elem = p_next;
+            }
+        }
 
-		case JSON_TYPE_object: {
-			struct json_object_table* p_tab = &p_value->value.as_object_table;
-			for (size_t i = 0; i < p_tab->n_buckets; ++i) {
-				struct hash_table_bucket_element* p_elem = p_tab->p_buckets[i].first;
-				while (p_elem) {
-					struct hash_table_bucket_element* p_next = p_elem->next;
-					reset_value(&p_elem->value);
-					free(p_elem->s_key);
-					free(p_elem);
-					p_elem = p_next;
-				}
-			}
-
-			free(p_tab->p_buckets);
-			
-			break;
-		}
-
-		case JSON_TYPE_array: {
-			for (size_t i = 0; i < p_value->value.as_array.length; ++i) {
-				reset_value(json_array_get(p_value, i));
-			}
-			free(p_value->value.as_array.data);
-			break;
-		}
-
-		case JSON_TYPE_string:
-			free(p_value->value.as_string);
-			break;
-
-		default: break;
-	}
+        free(p_tab->p_buckets);
+    } else if (p_value->type == JSON_TYPE_array) {
+        for (size_t i = 0; i < p_value->value.as_array.length; ++i) {
+            reset_value(json_array_get(p_value, i));
+        }
+        free(p_value->value.as_array.data);
+    } else if (p_value->type == JSON_TYPE_string) {
+        free(p_value->value.as_string);
+    }
 	
 	memset(&p_value->value, 0, sizeof(p_value->value));
 }

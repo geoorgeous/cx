@@ -16,12 +16,14 @@ void cx_gfx_buffer_create(
 		case CX_GFX_BUFFER_TYPE_vertex: gl_target = GL_ARRAY_BUFFER; break;
 		case CX_GFX_BUFFER_TYPE_index: gl_target = GL_ELEMENT_ARRAY_BUFFER; break;
 		case CX_GFX_BUFFER_TYPE_uniform: gl_target = GL_UNIFORM_BUFFER; break;
+        default: CX_UNREACHABLE(); return;
 	}
 
 	GLenum gl_usage = GL_NONE;
 	switch(usage) {
 		case CX_GFX_BUFFER_USAGE_static: gl_usage = GL_STATIC_DRAW; break;
 		case CX_GFX_BUFFER_USAGE_dynamic: gl_usage = GL_DYNAMIC_DRAW; break;
+        default: CX_UNREACHABLE(); return;
 	}
 
 	CX_ASSERT(gl_target != GL_NONE, GFX_BUFFER);

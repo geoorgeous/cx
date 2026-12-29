@@ -24,8 +24,8 @@ struct cx_gfx_program_gl_internals {
 };
 
 static enum cx_error compile_shader_source(GLuint shader, const char* s_source);
-void              log_program_info_log(GLuint program, int level, const char* message);
-static GLint      get_uniform_index(GLuint program, const char* s_name);
+static void log_program_info_log(GLuint program, int level, const char* message);
+static GLint get_uniform_index(GLuint program, const char* s_name);
 
 enum cx_error cx_gfx_program_param_buffer_create(struct cx_gfx_program_param_buffer* p_buffer, size_t size) {
 	struct cx_gfx_program_param_buffer_gl_internals* p_buffer_internals = (void*)p_buffer->bytes_;
@@ -97,6 +97,7 @@ void cx_gfx_program_opaque_param_bind_resource(const struct cx_gfx_program_opaqu
 			break;
 		}
 
+        default:
 		case CX_GFX_PROGRAM_OPAQUE_PARAM_TYPE_unknown: {
 			CX_DBG(CX_LOG(ERROR, GFX_PROGRAM, "Trying to bind resource to parameter of unknown type\n"));
 			return;
@@ -251,14 +252,11 @@ enum cx_error cx_gfx_program_build(struct cx_gfx_program* p_program, const struc
 			"  %d: name='%s', size=%d, type=%d\n",
 			i, string_buf, uniform_size, uniform_type));
 
-		switch (uniform_type) {
-			case GL_SAMPLER_2D: {
-				glUniform1i(glGetUniformLocation(p_program_internals->id, string_buf), texture_unit);
-				CX_DBG(CX_LOG_FMT(TRACE, GFX_PROGRAM, "    slot=%d\n", texture_unit));
-				++texture_unit;
-				break;
-			}
-		}
+        if (uniform_type == GL_SAMPLER_2D) {
+            glUniform1i(glGetUniformLocation(p_program_internals->id, string_buf), texture_unit);
+            CX_DBG(CX_LOG_FMT(TRACE, GFX_PROGRAM, "    slot=%d\n", texture_unit));
+            ++texture_unit;
+        }
 	}
 
 	glGetProgramiv(p_program_internals->id, GL_ACTIVE_UNIFORM_BLOCKS, &count);

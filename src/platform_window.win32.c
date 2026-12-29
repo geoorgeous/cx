@@ -322,9 +322,9 @@ enum key vk_to_key(WORD vk) {
 		case VK_DOWN:     return KEY_down;
 		case VK_DELETE:   return KEY_delete;
         case VK_OEM_8:    return KEY_grave;
+        default: {
+            CX_LOG_FMT(WARNING, PLATFORM_WINDOW, "Unknown key: %d\n", vk);
+            return KEY_unknown;
+        }
 	}
-
-    CX_LOG_FMT(WARNING, PLATFORM_WINDOW, "Unknown key: %d\n", vk);
-
-	return KEY_unknown;
 }

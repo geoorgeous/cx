@@ -51,7 +51,7 @@ enum cx_framebuffer_present_mode {
 };
 
 enum cx_framebuffer_resize_policy {
-    CX_FRAMEBUFFER_RESIZE_POLICY_window,         // window, stretch
+    CX_FRAMEBUFFER_RESIZE_POLICY_window,         // window, n/a
     CX_FRAMEBUFFER_RESIZE_POLICY_fixed,          // fixed, center
     CX_FRAMEBUFFER_RESIZE_POLICY_pixel_fit,      // fixed, integer_fit
     CX_FRAMEBUFFER_RESIZE_POLICY_aspect_stretch, // fixed, fit
@@ -329,6 +329,7 @@ void platform_window_on_resize(struct platform_window* p_window, void* p_user_pt
     }
 
     switch (cx_app.fb_resize_mode) {
+        default:
         case CX_FRAMEBUFFER_RESIZE_MODE_fixed: {
             // fb resolution remains fixed; unchanged
             break;
@@ -430,15 +431,11 @@ void on_key(const void* p_e, void* p_user_ptr) {
 		return;
 	}
 
-	switch (p_key_event->key) {
-		case KEY_grave: {
-			struct cx_console* p_console = cx_console_get();
-			cx_console_set_is_input_enabled(p_console, CX_TRUE);
-			break;
-		}
-
-		default: break;
-	}
+    if (p_key_event->key == KEY_grave) {
+        struct cx_console* p_console = cx_console_get();
+        cx_console_set_is_input_enabled(p_console, CX_TRUE);
+        return;
+    }
 }
 
 int console_command_quit(const struct cx_command_args* p_args, const struct cx_command_context* p_context) {
@@ -524,6 +521,10 @@ void cx_app_set_framebuffer_resize_policy(enum cx_framebuffer_resize_policy poli
             cx_app.fb_present_mode = CX_FRAMEBUFFER_PRESENT_MODE_center;
             break;
         }
+
+        default: {
+            break;
+        }
     }
 }
 void cx_app_tick(double t) {
@@ -578,6 +579,7 @@ void cx_app_present(void) {
     GLint vpx, vpy, vpw, vph;
 
     switch (cx_app.fb_present_mode) {
+        default:
         case CX_FRAMEBUFFER_PRESENT_MODE_stretch: {
             // stretch framebuffer to window
             vpx = 0;

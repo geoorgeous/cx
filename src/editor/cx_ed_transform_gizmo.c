@@ -374,6 +374,8 @@ void cx_transform_gizmo_record_flat_color_pass_commands(
 			}
 			break;
 		}
+
+        default: break;
 	}
 }
 

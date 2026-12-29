@@ -10,9 +10,9 @@
 #include "json.h"
 
 struct glb_chunk {
+	void*    p_bytes;
 	size_t   length;
 	uint32_t type;
-	void*    p_bytes;
 };
 
 struct gltf_reader {

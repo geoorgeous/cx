@@ -16,8 +16,8 @@ size_t cx_mesh_vertex_attribute_type_size(enum cx_mesh_vertex_attribute_type typ
 		case CX_MESH_VERTEX_ATTRIBUTE_TYPE_u32:
 		case CX_MESH_VERTEX_ATTRIBUTE_TYPE_ni32:
 		case CX_MESH_VERTEX_ATTRIBUTE_TYPE_nu32: return 4;
+        default:                                 return 0;
 	}
-	return 0;
 }
 
 size_t cx_mesh_vertex_attribute_format_size(const struct cx_mesh_vertex_attribute_format* p_format) {
@@ -26,12 +26,12 @@ size_t cx_mesh_vertex_attribute_format_size(const struct cx_mesh_vertex_attribut
 
 size_t cx_mesh_vertex_index_type_size(enum cx_mesh_vertex_index_type type) {
 	switch (type) {
+        default:
 		case CX_MESH_VERTEX_INDEX_TYPE_none: return 0;
 		case CX_MESH_VERTEX_INDEX_TYPE_u8:   return 1;
 		case CX_MESH_VERTEX_INDEX_TYPE_u16:  return 2;
 		case CX_MESH_VERTEX_INDEX_TYPE_u32:  return 4;
 	}
-	return 0;    
 }
 
 void cx_mesh_data_generate_normals(
@@ -96,6 +96,7 @@ void cx_mesh_data_generate_normals(
 					break;
 				}
 
+                default:
 				case CX_MESH_VERTEX_INDEX_TYPE_none: break;
 			}
 

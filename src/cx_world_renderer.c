@@ -194,6 +194,8 @@ void cx_world_renderer_record_forward_pass_commands(
                     p_color);
                 break;
             }
+
+            default: break;
         }
     }
 }
@@ -283,6 +285,8 @@ void cx_world_renderer_record_picker_pass_commands(
                     object_id);
                 break;
             }
+
+            default: break;
         }
     }
 }

@@ -12,10 +12,10 @@ struct cx_mesh_data;
 
 struct static_mesh {
 	struct cx_mesh_data* p_primitives;
-	uint16_t num_primitives;
 	struct cx_asset_ref* p_primitives_material_asset_refs;
 	struct cx_gfx_mesh* p_gfx_meshes;
 	int b_loaded_device_meshes;
+	uint16_t num_primitives;
 };
 
 void static_mesh_free(struct static_mesh* p_static_mesh);
