@@ -1,6 +1,7 @@
 #include "cx_gfx_context.h"
+#include "cx_gfx_framebuffer.h"
 #include "cx_logging.h"
-#include "cx_error.h"
+#include "cx_result.h"
 #include "gl.h"
 #include "platform_window.h"
 #include "platform_window.win32.h"
@@ -77,10 +78,17 @@ glDebugMessageControlARB_fn* glDebugMessageControlARB;
 
 #endif
 
-static enum error win32_load_gl_functions(void);
+static cx_result win32_load_gl_functions(void);
 
 #ifndef NDEBUG
-static void gl_debug_message_callback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const char* message, const void* user_param);
+static void gl_debug_message_callback(
+    GLenum source,
+    GLenum type,
+    GLuint id,
+    GLenum severity,
+    GLsizei length,
+    const char* message,
+    const void* user_param);
 #endif
 
 struct gl_context_win32_internals {
@@ -88,13 +96,13 @@ struct gl_context_win32_internals {
 	HGLRC hrc;
 };
 
-enum error cx_gfx_context_create(const struct platform_window* p_window, struct cx_gfx_context* p_out_context) {
-	struct gl_context_win32_internals* p_context_win32_internals = (void*)p_out_context->_bytes;
-	const struct platform_window_win32_internals* p_window_win32_internals = (const void*)p_window->_bytes;
+cx_result cx_gfx_context_create(const struct platform_window* p_window, struct cx_gfx_context* p_out_context) {
+	struct gl_context_win32_internals* p_context_win32_internals = (void*)p_out_context->internals_.bytes_;
+	const struct platform_window_win32_internals* p_window_win32_internals = (const void*)p_window->internals_.bytes_;
 
-	enum error err = win32_load_gl_functions();
-	if (err != CX_ERROR_none) {
-		return err;
+	cx_result result = win32_load_gl_functions();
+	if (result != CX_SUCCESS) {
+		return result;
 	}
 
 	// Now we can choose a pixel format the modern way, using wglChoosePixelFormatARB.
@@ -112,21 +120,22 @@ enum error cx_gfx_context_create(const struct platform_window* p_window, struct 
 
 	int pixel_format;
 	UINT num_formats;
-	if (!wglChoosePixelFormatARB(p_window_win32_internals->hdc, pixel_format_attribs, 0, 1, &pixel_format, &num_formats)) {
-		return CX_ERROR_api_wgl;
+	if (!wglChoosePixelFormatARB(
+            p_window_win32_internals->hdc, pixel_format_attribs, 0, 1, &pixel_format, &num_formats)) {
+		return CX_ERROR_GFX;
 	}
 
 	if (num_formats == 0) {
-		return CX_ERROR_api_wgl;
+		return CX_ERROR_UNSUPPORTED;
 	}
 
 	PIXELFORMATDESCRIPTOR pfd;
 	if (DescribePixelFormat(p_window_win32_internals->hdc, pixel_format, sizeof(pfd), &pfd) == 0) {
-		return CX_ERROR_api_win32;
+		return CX_ERROR_OS;
 	}
 
 	if (!SetPixelFormat(p_window_win32_internals->hdc, pixel_format, &pfd)) {
-		return CX_ERROR_api_win32;
+		return CX_ERROR_OS;
 	}
 
 	int gl_context_flags = WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB;
@@ -145,11 +154,11 @@ enum error cx_gfx_context_create(const struct platform_window* p_window, struct 
 
 	HGLRC hrc = wglCreateContextAttribsARB(p_window_win32_internals->hdc, 0, gl_attribs);
 	if (!hrc) {
-		return CX_ERROR_api_wgl;
+		return CX_ERROR_GFX;
 	}
 
 	if (!wglMakeCurrent(p_window_win32_internals->hdc, hrc)) {
-		return CX_ERROR_api_wgl;
+		return CX_ERROR_GFX;
 	}
 
 #ifndef NDEBUG
@@ -176,55 +185,64 @@ enum error cx_gfx_context_create(const struct platform_window* p_window, struct 
 		"Graphics platform: %s, %s\n",
 		glGetString(GL_VENDOR), glGetString(GL_RENDERER));
 
-	return CX_ERROR_none;
+	return CX_SUCCESS;
 }
 
 void cx_gfx_context_destroy(struct cx_gfx_context* p_context) {
-	struct gl_context_win32_internals* p_internals = (void*)p_context->_bytes;
-
+	struct gl_context_win32_internals* p_internals = (void*)p_context->internals_.bytes_;
 	wglDeleteContext(p_internals->hrc);
 }
 
-enum error cx_gfx_context_make_current(const struct cx_gfx_context* p_context) {
-	const struct gl_context_win32_internals* p_internals = (const void*)p_context->_bytes;
+cx_result cx_gfx_context_make_current(const struct cx_gfx_context* p_context) {
+	const struct gl_context_win32_internals* p_internals = (const void*)p_context->internals_.bytes_;
 
 	if (wglMakeCurrent(p_internals->hdc, p_internals->hrc)) {
-		return CX_ERROR_none;
+		return CX_SUCCESS;
 	}
-	return CX_ERROR_gl_make_current;
+	return CX_ERROR_GFX;
 }
 
-enum error cx_gfx_context_swap_buffers(const struct cx_gfx_context* p_context) {
-	const struct gl_context_win32_internals* p_internals = (const void*)p_context->_bytes;
+const struct cx_gfx_framebuffer* cx_gfx_context_get_backbuffer(const struct cx_gfx_context* p_context) {
+	(void)p_context;
+	static const struct cx_gfx_framebuffer default_fb = {0};
+	return &default_fb;
+}
+
+cx_result cx_gfx_context_swap_buffers(const struct cx_gfx_context* p_context) {
+	const struct gl_context_win32_internals* p_internals = (const void*)p_context->internals_.bytes_;
 
 	if (wglSwapLayerBuffers(p_internals->hdc, WGL_SWAP_MAIN_PLANE)) {
-		return CX_ERROR_none;
+		return CX_SUCCESS;
 	}
 
-	return CX_ERROR_api_wgl;
+	return CX_ERROR_GFX;
 }
 
 unsigned int cx_gfx_context_get_swap_interval(const struct cx_gfx_context *p_context) {
-	return (unsigned int)wglGetSwapInterval();
+    CX_UNUSED(p_context);
+
+	return (unsigned int)wglGetSwapIntervalEXT();
 }
 
-enum error cx_gfx_context_set_swap_interval(const struct cx_gfx_context *p_context, unsigned int interval) {
+cx_result cx_gfx_context_set_swap_interval(const struct cx_gfx_context *p_context, unsigned int interval) {
+    CX_UNUSED(p_context);
+
 	if (wglSwapIntervalEXT) {
-		if (wglSwapIntervalEXT(interval)) {
+		if (wglSwapIntervalEXT((int)interval)) {
 			CX_LOG_FMT(INFO, GFX_CORE, "Set swap interval to %d\n", interval);
-			return CX_ERROR_none;
+			return CX_SUCCESS;
 		}
-		return CX_ERROR_api_wgl;
+		return CX_ERROR_GFX;
 	}
 	CX_LOG(INFO, GFX_CORE, "Failed to set swap interval: Relevant API proc not found\n");
-	return CX_ERROR_not_supported;
+	return CX_ERROR_UNSUPPORTED;
 }
 
-enum error win32_load_gl_functions(void) {
+cx_result win32_load_gl_functions(void) {
 	static int b_loaded = 0;
 
 	if (b_loaded) {
-		return CX_ERROR_none;
+		return CX_SUCCESS;
 	}
 
 	// Before we can load extensions, we need a dummy OpenGL context, created using a dummy window.
@@ -240,7 +258,7 @@ enum error win32_load_gl_functions(void) {
 	};
 
 	if (!RegisterClass(&wndclass)) {
-		return CX_ERROR_WIN32_REGISTER_CLASS;
+		return CX_ERROR_OS;
 	}
 
 	HWND hwnd = CreateWindowEx(
@@ -258,7 +276,7 @@ enum error win32_load_gl_functions(void) {
 		0);
 
 	if (!hwnd) {
-		return CX_ERROR_api_win32;
+		return CX_ERROR_OS;
 	}
 
 	HDC hdc = GetDC(hwnd);
@@ -277,20 +295,20 @@ enum error win32_load_gl_functions(void) {
 
 	int pixel_format = ChoosePixelFormat(hdc, &pfd);
 	if (!pixel_format) {
-		return CX_ERROR_api_win32;
+		return CX_ERROR_OS;
 	}
 	
 	if (!SetPixelFormat(hdc, pixel_format, &pfd)) {
-		return CX_ERROR_api_win32;
+		return CX_ERROR_OS;
 	}
 
 	HGLRC hglrc = wglCreateContext(hdc);
 	if (!hglrc) {
-		return CX_ERROR_api_wgl;
+		return CX_ERROR_GFX;
 	}
 
 	if (!wglMakeCurrent(hdc, hglrc)) {
-		return CX_ERROR_api_wgl;
+		return CX_ERROR_GFX;
 	}
 
 	// GLint extensions_n = 0;
@@ -313,7 +331,7 @@ enum error win32_load_gl_functions(void) {
 	wglGetExtensionsStringARB = (wglGetExtensionsStringARB_fn*)wglGetProcAddress("wglGetExtensionsStringARB");
 	wglCreateContextAttribsARB = (wglCreateContextAttribsARB_fn*)wglGetProcAddress("wglCreateContextAttribsARB");
 	wglChoosePixelFormatARB = (wglChoosePixelFormatARB_fn*)wglGetProcAddress("wglChoosePixelFormatARB");
-	wglGetSwapIntervalEXT (wglGetSwapIntervalEXT_fn*)wglGetProcAddress("wglGetSwapIntervalEXT");
+	wglGetSwapIntervalEXT = (wglGetSwapIntervalEXT_fn*)wglGetProcAddress("wglGetSwapIntervalEXT");
 	wglSwapIntervalEXT = (wglSwapIntervalEXT_fn*)wglGetProcAddress("wglSwapIntervalEXT");
 
 #if defined(__GNUC__)
@@ -326,7 +344,8 @@ enum error win32_load_gl_functions(void) {
 	// int i = 0;
 	// while (*pos) {
 	// 	if (*pos == ' ') {
-	// 		cx_log_fmt(CX_LOG_TRACE, CX_LOG_CAT_GFX_CORE, "\t%d. %.*s\n", i + 1, (int)(pos - extensions_str), extensions_str);
+	// 		cx_log_fmt(
+    // 		    CX_LOG_TRACE, CX_LOG_CAT_GFX_CORE, "\t%d. %.*s\n", i + 1, (int)(pos - extensions_str), extensions_str);
 	// 		extensions_str = pos + 1;
 	// 		++i;
 	// 	}
@@ -338,9 +357,9 @@ enum error win32_load_gl_functions(void) {
 	ReleaseDC(hwnd, hdc);
 	DestroyWindow(hwnd);
 
-	b_loaded = 1;
+	b_loaded = CX_TRUE;
 
-	return CX_ERROR_none;
+	return CX_SUCCESS;
 }
 
 #ifndef NDEBUG
@@ -349,9 +368,12 @@ void gl_debug_message_callback(
 	GLenum type,
 	GLuint id,
 	GLenum severity,
-	GLsizei,
+	GLsizei length,
 	const char* message,
-	const void*) {
+	const void* user_param) {
+
+    CX_UNUSED(length);
+    CX_UNUSED(user_param);
 
 	const char* s_source = 0;
 	const char* s_type = 0;
@@ -392,5 +414,4 @@ void gl_debug_message_callback(
 		"Message: { id=%u, source='%s', type='%s' } %s\n",
 		id, s_source, s_type, message);
 }
-#endif
 #endif

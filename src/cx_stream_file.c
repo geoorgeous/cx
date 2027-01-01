@@ -50,7 +50,7 @@ int cx_stream_file_seek(struct cx_stream* p_stream, ptrdiff_t offset, enum cx_st
 		origin == CX_STREAM_SEEK_ORIGIN_begin ? SEEK_SET :
 		origin == CX_STREAM_SEEK_ORIGIN_current ? SEEK_CUR :
 		SEEK_END;
-	const long retval = fseek(((struct cx_stream_file*)p_stream)->p_file, offset, whence);
+	const long retval = fseek(((struct cx_stream_file*)p_stream)->p_file, (long)offset, whence);
 	return retval == 0;
 }
 

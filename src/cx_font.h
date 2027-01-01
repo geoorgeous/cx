@@ -27,12 +27,12 @@ struct cx_font_glyph {
 
 struct cx_font {
 	struct cx_font_glyph glyphs_[CX_FONT_NUM_GLYPHS];
+	void*    p_glyph_bitmap_buf;
 	uint32_t max_glyph_width_;
 	uint32_t max_glyph_height_;
 	uint32_t line_height_;
 	int32_t  descent_;
 	int32_t  space_adv_;
-	void*    p_glyph_bitmap_buf;
 };
 
 void cx_font_free_glyph_bitmap_buffer(struct cx_font* p_font);

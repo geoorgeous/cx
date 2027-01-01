@@ -22,7 +22,7 @@
 
 static int cx_ed_app_init(int argc, const char** argv);
 static void cx_ed_app_update(double);
-static void cx_ed_app_draw(const struct cx_gfx_framebuffer*);
+static void cx_ed_app_draw(const struct cx_gfx_framebuffer*, uint32_t, uint32_t);
 static void cx_ed_app_shutdown(void);
 
 static int cx_cmd_list_assets(const struct cx_command_args* p_args, const struct cx_command_context* p_context);
@@ -119,9 +119,9 @@ void cx_ed_app_update(double frame_delta_time) {
 	}
 }
 
-void cx_ed_app_draw(const struct cx_gfx_framebuffer* p_frambuffer) {
+void cx_ed_app_draw(const struct cx_gfx_framebuffer* p_frambuffer, uint32_t fb_width, uint32_t fb_height) {
 	if (b_is_world_editor_open) {
-		cx_ed_world_editor_draw(p_frambuffer, 960, 640);
+		cx_ed_world_editor_draw(p_frambuffer, fb_width, fb_height);
 	}
 }
 
@@ -461,7 +461,7 @@ int cx_ed_rebuild_core_asset_package_command(
 }
 
 int main(int argc, const char** argv) {
-	cx_app_init("cx editor", 960, 640, cx_ed_app_init, argc, argv);
-	cx_app_run(cx_ed_app_update, cx_ed_app_draw);
+	cx_app_init("cx editor", 960, 640, cx_ed_app_init, cx_ed_app_update, cx_ed_app_draw, argc, argv);
+	cx_app_run();
 	cx_app_shutdown(cx_ed_app_shutdown);
 }

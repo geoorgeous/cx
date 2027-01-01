@@ -15,9 +15,11 @@ struct cx_log_cat {
 	int    min_level;
 };
 
-static int  find_log_cat(const char* s_cat, size_t cat_len, struct cx_log_cat** pp_out_cat);
-static int  is_log_visible(const char* s_cat, int level);
-static void print_prefix(FILE* p_file, int log_level, const char* s_category);
+static int  cx_log_find_cat(const char* s_cat, size_t cat_len, struct cx_log_cat** pp_out_cat);
+static int  cx_log_is_level_and_cat_visible(const char* s_cat, int level);
+static void cx_log_print_prefix(FILE* p_file, int log_level, const char* s_category);
+static void cx_log_fputs_enabled(const char* s, FILE* p_file);
+static void cx_log_fputs_disabled(const char* s, FILE* p_file);
 
 static const char* k_log_level_strings[] = {
 	CX_LOG_LABEL_TRACE,
@@ -27,32 +29,43 @@ static const char* k_log_level_strings[] = {
 	CX_LOG_LABEL_UNDEFINED
 };
 
+static const char* k_log_level_colors[] = {
+	CX_LOG_COLOR_TRACE,
+	CX_LOG_COLOR_INFO,
+	CX_LOG_COLOR_WARNING,
+	CX_LOG_COLOR_ERROR,
+	CX_LOG_COLOR_UNDEFINED
+};
+
 static char              log_cat_str_buf[CX_LOG_CAT_STR_BUF_LEN];
 static char*             p_log_cat_str_buf_next = log_cat_str_buf;
 static struct cx_log_cat log_cats[CX_MAX_LOG_CATS];
 static int               log_cat_global_min_level = CX_LOG_LEVEL_TRACE;
 static size_t            log_cat_count;
+static void(*f_log_fputs)(const char*, FILE*) = cx_log_fputs_enabled;
 
 void cx_log(int level, const char* s_cat, const char* s_msg) {
-	if (!is_log_visible(s_cat, level)) {
+	if (!cx_log_is_level_and_cat_visible(s_cat, level)) {
 		return;
 	}
 
 	FILE* const p_file = level == CX_LOG_LEVEL_ERROR ? stderr : stdout;
 
-	print_prefix(p_file, level, s_cat);
+	cx_log_print_prefix(p_file, level, s_cat);
 
 	(void)fputs(s_msg, p_file);
+
+    f_log_fputs("\x1b[0m", p_file);
 }
 
 void cx_log_fmt(int level, const char* s_cat, const char* s_fmt, ...) {
-	if (!is_log_visible(s_cat, level)) {
+	if (!cx_log_is_level_and_cat_visible(s_cat, level)) {
 		return;
 	}
 
 	FILE* const p_file = level == CX_LOG_LEVEL_ERROR ? stderr : stdout;
 	
-	print_prefix(p_file, level, s_cat);
+	cx_log_print_prefix(p_file, level, s_cat);
 
 	va_list args;
 	va_start(args, s_fmt);
@@ -73,6 +86,8 @@ void cx_log_fmt(int level, const char* s_cat, const char* s_fmt, ...) {
 #endif
 
 	va_end(args);
+
+    f_log_fputs("\x1b[0m", p_file);
 }
 
 void cx_log_cat_set(const char *s_cat, int min_level) {
@@ -95,7 +110,7 @@ void cx_log_cat_set(const char *s_cat, int min_level) {
 
 	struct cx_log_cat* p_cat;
 
-	if (!find_log_cat(s_cat, 0, &p_cat)) {
+	if (!cx_log_find_cat(s_cat, 0, &p_cat)) {
 		if (log_cat_count == CX_MAX_LOG_CATS) {
 			CX_LOG_FMT(ERROR, LOGGING, "Couldn't create new log category '%s': limit exceeded.\n", s_cat);
 			return;
@@ -125,13 +140,17 @@ void cx_log_cat_set(const char *s_cat, int min_level) {
 	return;
 }
 
-int find_log_cat(const char* s_cat, size_t cat_len, struct cx_log_cat** p_out_cat) {
+void cx_log_set_color_output(int b_enabled) {
+    f_log_fputs = b_enabled ? cx_log_fputs_enabled : cx_log_fputs_disabled;
+}
+
+int cx_log_find_cat(const char* s_cat, size_t cat_len, struct cx_log_cat** p_out_cat) {
 	*p_out_cat = log_cats;
 
 	for (; (*p_out_cat)->s_display_str; (*p_out_cat)++) {
 		if (cat_len == 0) {
 			if (strcmp(s_cat, (*p_out_cat)->s_display_str) == 0) {
-				return 1;
+				return CX_TRUE;
 			}
 			continue;
 		}
@@ -141,20 +160,20 @@ int find_log_cat(const char* s_cat, size_t cat_len, struct cx_log_cat** p_out_ca
 				s_cat,
 				(*p_out_cat)->s_display_str,
 				cat_len > (*p_out_cat)->display_str_len ? cat_len : (*p_out_cat)->display_str_len) == 0) {
-			return 1;
+			return CX_TRUE;
 		}
 	}
 	
-	return 0;
+	return CX_FALSE;
 }
 
-int is_log_visible(const char* s_cat, int level) {
+int cx_log_is_level_and_cat_visible(const char* s_cat, int level) {
 	if (log_cat_global_min_level > level || log_cat_global_min_level < 0) {
-		return 0;
+		return CX_FALSE;
 	}
 
 	if (s_cat == CX_LOG_CAT_DONTCARE) {
-		return 1;
+		return CX_TRUE;
 	}
 
 	const char* p = s_cat;
@@ -165,7 +184,7 @@ int is_log_visible(const char* s_cat, int level) {
 			continue;
 		}
 		struct cx_log_cat* p_cat;
-		const int cat_min_level = find_log_cat(s_cat, len, &p_cat) ? p_cat->min_level : CX_LOG_LEVEL_INFO;
+		const int cat_min_level = cx_log_find_cat(s_cat, len, &p_cat) ? p_cat->min_level : CX_LOG_LEVEL_INFO;
 		const int b_visible = cat_min_level <= level && cat_min_level > CX_LOG_LEVEL_SILENT;  
 		if (!b_visible || *p == '\0') {
 			return b_visible;
@@ -173,16 +192,27 @@ int is_log_visible(const char* s_cat, int level) {
 	}
 }
 
-void print_prefix(FILE* p_file, int log_level, const char* s_category) {
+void cx_log_print_prefix(FILE* p_file, int log_level, const char* s_category) {
 	static char timestamp_str_buffer[20];
 
 	time_t timestamp = time(0);
 	struct tm* tm = localtime(&timestamp);
 	(void)strftime(timestamp_str_buffer, sizeof(timestamp_str_buffer), "%Y-%m-%d %H:%M:%S", tm);
 
+    f_log_fputs(k_log_level_colors[log_level], p_file);
+
 	if (s_category) {
 		(void)fprintf(p_file, "[%s]%s: (%s) ", timestamp_str_buffer, k_log_level_strings[log_level], s_category);
 	} else {
 		(void)fprintf(p_file, "[%s]%s: ", timestamp_str_buffer, k_log_level_strings[log_level]);
 	}
+}
+
+void cx_log_fputs_enabled(const char* s, FILE* p_file) {
+    CX_UNUSED(fputs(s, p_file));
+}
+
+void cx_log_fputs_disabled(const char* s, FILE* p_file) {
+    CX_UNUSED(s);
+    CX_UNUSED(p_file);
 }

@@ -4,11 +4,10 @@
 #include <sys/stat.h>
 
 #include "cx_io.h"
-#include "cx_error.h"
 #include "cx_logging.h"
 #include "cx_str.h"
 
-enum cx_error cx_io_file_read_all(const char* s_filepath, void** pp_out_buf, size_t* p_out_size) {
+cx_result cx_io_file_read_all(const char* s_filepath, void** pp_out_buf, size_t* p_out_size) {
 	CX_LOG_FMT(INFO, IO, "Reading file from disk '%s'...\n", s_filepath);
 
 	FILE* file = fopen(s_filepath, "rb");
@@ -16,19 +15,19 @@ enum cx_error cx_io_file_read_all(const char* s_filepath, void** pp_out_buf, siz
 	*pp_out_buf = 0;
 
 	if (!file) {
-		return CX_ERROR_io;
+		return CX_ERROR_IO;
 	}
 
 	if (fseek(file, 0, SEEK_END) != 0) {
 		fclose(file);
-		return CX_ERROR_io;
+		return CX_ERROR_IO;
 	}
 
 	long size = ftell(file);
 
 	if (size < 0) {
 		fclose(file);
-		return CX_ERROR_io;
+		return CX_ERROR_IO;
 	}
 	
 	rewind(file);
@@ -37,7 +36,7 @@ enum cx_error cx_io_file_read_all(const char* s_filepath, void** pp_out_buf, siz
 
 	if (!p_buf) {
 		fclose(file);
-		return CX_ERROR_allocation_failed;
+		return CX_ERROR_OUT_OF_MEMORY;
 	}
 
 	size_t read = fread(p_buf, 1, (size_t)size, file);
@@ -45,7 +44,7 @@ enum cx_error cx_io_file_read_all(const char* s_filepath, void** pp_out_buf, siz
 
 	if (read < (size_t)size) {
 		free(p_buf);
-		return CX_ERROR_io;
+		return CX_ERROR_IO;
 	}
 
 	((char*)p_buf)[size] = '\0';
@@ -56,7 +55,7 @@ enum cx_error cx_io_file_read_all(const char* s_filepath, void** pp_out_buf, siz
 		*p_out_size = (size_t)size;
 	}
 
-	return CX_ERROR_none;
+	return CX_SUCCESS;
 }
 
 void cx_io_file_free(void* p_file_read_all_result) {
@@ -104,7 +103,7 @@ void cx_io_filepath_stem_cpy(const char* s_filename, char* s_out, size_t* p_out_
 		return;
 	}
 	
-	strncpy(s_out, p_filepath_stem, *p_out_len);
+    cx_strlcpy(p_filepath_stem, s_out, *p_out_len + 1);
 }
 
 void cx_io_filepath_join(const char* s_a, const char* s_b, char* s_out) {
@@ -131,16 +130,6 @@ int cx_io_filepath_ext(const char* s_filepath, const char** pp_out_ext_start, si
 int cx_io_filepath_exists(const char* s_filepath) {
 	struct stat st;
 	return stat(s_filepath, &st) == 0;
-}
-
-int cx_io_filepath_is_file(const char* s_filepath) {
-	struct stat st;
-	return stat(s_filepath, &st) == 0 && S_ISREG(st.st_mode);
-}
-
-int cx_io_filepath_is_dir(const char* s_filepath) {
-	struct stat st;
-	return stat(s_filepath, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
 void cx_io_dir_enumerate(const char* s_dir, cx_io_dir_enumerate_cb_fn f_cb, void* p_user_ptr) {
@@ -193,9 +182,3 @@ void cx_io_dir_enumerate_recursive(const char* s_dir, cx_io_dir_enumerate_cb_fn 
 
 	cx_io_dir_close(&dir);
 }
-
-#ifdef PLATFORM_WIN32
-#include "cx_io.win32.c"
-#else
-#include "cx_io.posix.c"
-#endif

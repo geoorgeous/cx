@@ -30,6 +30,9 @@ void  matrix_inverse(size_t n, const float* p_m, float* p_result);
 void matrix_add(size_t n, size_t m, const float* p_m1, const float* p_m2, float* p_result);
 void matrix_multiply_s(size_t n, size_t m, const float* p_m1, float s, float* p_result);
 
+#define CX_QUATERNION(I, J, K, W) ((const float[4]){ (I), (J), (K), (W) })
+#define CX_QUATERNION_IDENTITY CX_QUATERNION(0, 0, 0, 1)
+
 void quaternion_identity(float* p_quaternion);
 void quaternion_conjugate(const float* p_quaternion, float* p_result);
 void quaternion_from_axis_angle(const float* p_axis, float angle, float* p_result);

@@ -24,13 +24,13 @@ uint64_t cx_platform_time_frequency(void) {
 }
 
 double cx_platform_time_delta_seconds(uint64_t start, uint64_t end) {
-	return (double)(end - start) / (double)cx_platform_time_frequency();
+	return (double)(end - start) / (double)(cx_platform_time_frequency());
 }
 
 double cx_platform_time_delta_milliseconds(uint64_t start, uint64_t end) {
-	return ((double)(end - start) * 1e3) / (double)cx_platform_time_frequency();
+	return ((double)(end - start) * 1e3) / (double)(cx_platform_time_frequency());
 }
 
 double cx_platform_time_delta_microseconds(uint64_t start, uint64_t end) {
-	return ((double)(end - start) * 1e6) / (double)cx_platform_time_frequency();
+	return ((double)(end - start) * 1e6) / (double)(cx_platform_time_frequency());
 }

@@ -1,8 +1,9 @@
 #include "cx_gfx_framebuffer.h"
 #include "cx_gfx_texture.h"
 #include "cx_gfx_texture.gl.h"
-#include "cx_error.h"
 #include "gl.h"
+
+static GLuint bound_fb = 0;
 
 static const GLenum gl_fb_attachment_point_table[] = {
 	GL_COLOR_ATTACHMENT0,
@@ -22,21 +23,24 @@ struct cx_gfx_framebuffer_gl_internals {
 	GLuint id;
 };
 
-enum cx_error cx_gfx_framebuffer_create(struct cx_gfx_framebuffer* p_framebuffer) {
+cx_result cx_gfx_framebuffer_create(struct cx_gfx_framebuffer* p_framebuffer) {
 	struct cx_gfx_framebuffer_gl_internals* p_internals = (void*)p_framebuffer->bytes_;
 
 	glGenFramebuffers(1, &p_internals->id);
 
 	if (!p_internals->id) {
-		return CX_ERROR_allocation_failed;
+		return CX_ERROR_GFX;
 	}
 
-	return CX_ERROR_none;
+	return CX_SUCCESS;
 }
 
 void cx_gfx_framebuffer_destroy(struct cx_gfx_framebuffer* p_framebuffer) {
 	struct cx_gfx_framebuffer_gl_internals* p_internals = (void*)p_framebuffer->bytes_;
 
+    if (p_internals->id == bound_fb) {
+        bound_fb = 0;
+    }
 
 	glDeleteFramebuffers(1, &p_internals->id);
 
@@ -61,8 +65,6 @@ void cx_gfx_framebuffer_set_attachment(
 }
 
 void cx_gfx_framebuffer_bind(const struct cx_gfx_framebuffer *p_framebuffer) {
-	static GLuint bound_fb = 0;
-
 	const struct cx_gfx_framebuffer_gl_internals* p_internals = (const void*)p_framebuffer;
 
 	if (p_internals->id != bound_fb) {

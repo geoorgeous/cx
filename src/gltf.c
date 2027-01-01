@@ -10,9 +10,9 @@
 #include "json.h"
 
 struct glb_chunk {
+	void*    p_bytes;
 	size_t   length;
 	uint32_t type;
-	void*    p_bytes;
 };
 
 struct gltf_reader {
@@ -255,10 +255,17 @@ int read_glb_file_chunk(FILE* p_file, struct glb_chunk* p_result) {
 		return GLTF_ERROR_FILE;
 	}
 
-	p_result->length = chunk_header[0];
 	p_result->type = chunk_header[1];
+	p_result->length = chunk_header[0];
 
-	p_result->p_bytes = malloc(p_result->length);
+	p_result->p_bytes = malloc(p_result->length + 1);
+
+    if (p_result->p_bytes == CX_NULL) {
+        return GLTF_ERROR_MEMORY;
+    }
+
+    ((char*)p_result->p_bytes)[p_result->length] = '\0';
+
 	if (!fread(p_result->p_bytes, p_result->length, 1, p_file)) {
 		return GLTF_ERROR_FILE;
 	}
@@ -272,6 +279,11 @@ int read_json_file(FILE* p_file, struct gltf_reader* p_reader) {
 	fseek(p_file, 0, SEEK_SET);
 
 	char* p_data = malloc(file_size + 1);
+    
+    if (p_data == CX_NULL) {
+        return GLTF_ERROR_MEMORY;
+    }
+
 	fread(p_data, file_size, 1, p_file);
 	p_data[file_size] = 0;
 	

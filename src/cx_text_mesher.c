@@ -73,7 +73,7 @@ void cx_text_mesher_generate(
 
 	(void)max_outputs;
 
-	size_t num_quads = 0;
+	uint32_t num_quads = 0;
 
 	for(const char* p = p_input->s_text; *p; p++) {
 		const uint32_t codepoint = (uint32_t)*p;
@@ -99,8 +99,8 @@ void cx_text_mesher_generate(
 	const size_t primitive_vertex_attributes_size = sizeof(*p_out_outputs->mesh_data.layout.p_attributes) * 3;
 	const size_t primitive_data_size = primitive_vertex_buffers_size + primitive_vertex_attributes_size;
 
-	const size_t num_vertices = num_quads * 4;
-	const size_t num_indices = num_quads * 6;
+	const uint32_t num_vertices = num_quads * 4;
+	const uint32_t num_indices = num_quads * 6;
 
 	const size_t vertex_size = sizeof(*p_vertices) * 9;
 	const size_t vertices_size = num_vertices * vertex_size;

@@ -7,6 +7,7 @@
 #define CX_PRI_SIZE "zu"
 #endif
 
+#define CX_UNUSED(X) (void)(X)
 #define CX_NULL ((void*)0)
 #define CX_TRUE  1
 #define CX_FALSE 0

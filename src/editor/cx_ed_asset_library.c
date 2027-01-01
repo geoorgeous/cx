@@ -81,6 +81,7 @@ static int cx_ed_asset_library_scan_dir_enumerate_cb(struct cx_io_dir_entry* p_e
 }
 
 void cx_ed_asset_library_scan_dir(const char* s_dir) {
+	CX_LOG_FMT(INFO, ASSET, "Scanning directory for assets: %s\n", s_dir);
 	cx_io_dir_enumerate(s_dir, cx_ed_asset_library_scan_dir_enumerate_cb, CX_NULL);
 }
 

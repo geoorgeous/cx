@@ -2,9 +2,10 @@
 #include "cx_asset_cache.h"
 #include "cx_asset_defs.h"
 #include "cx_blueprint.h"
-#include "cx_cmp_collider.h"
-#include "cx_cmp_rigidbody.h"
+#include "cx_cmp_camera.h"
+#include "cx_cmp_player_controller.h"
 #include "cx_cmp_static_mesh.h"
+#include "cx_cmp_rigidbody.h"
 #include "cx_command.h"
 #include "cx_console.h"
 #include "cx_dbg.h"
@@ -18,6 +19,8 @@
 #include "cx_mesh_data.h"
 #include "cx_object_id_capturer.h"
 #include "cx_result.h"
+#include "cx_runtime.h"
+#include "cx_runtime_renderer.h"
 #include "cx_shader.h"
 #include "cx_str.h"
 #include "cx_var.h"
@@ -75,6 +78,7 @@ static struct {
 
 	struct cx_world world;
 	struct physics_world physics_world;
+    int b_simulate;
 
 	struct cx_object_id_capturer object_id_capturer;
 
@@ -96,6 +100,10 @@ static struct {
 		float projection_matrix[16];
 		float view_matrix[16];
 	} camera;
+
+    int b_runtime_mode;
+    struct cx_runtime runtime;
+    struct cx_runtime_renderer runtime_renderer;
 } ed;
 
 // COMMANDS
@@ -135,13 +143,16 @@ cx_result cx_ed_world_editor_entity_remove_component(uint16_t entity_id, const s
 int cx_cmd_world_editor_entity_remove_component(
 	const struct cx_command_args* p_args, const struct cx_command_context* p_context);
 
+int cx_cmd_world_editor_toggle_runtime(
+	const struct cx_command_args* p_args, const struct cx_command_context* p_context);
+
 // SET ENTITY TRANSFORM
 
 CX_ACTION_DEF(set_entity_transform,
 	struct cx_world* p_world;
-	uint16_t entity_id;
 	struct transform transform_old;
 	struct transform transform;
+	uint16_t entity_id;
 );
 
 void cx_ed_action_set_entity_transform_do(void* p_ctx) {
@@ -164,6 +175,11 @@ uint16_t cx_ed_destroy_entity(uint16_t entity_id);
 uint16_t cx_ed_set_entity_parent(uint16_t entity_id, uint16_t parent_entity_id);
 
 static void cx_ed_world_editor_on_key(const void* p_e, void* p_user_ptr);
+
+static void cx_ed_world_editor_convert_world_to_blueprint(
+    const struct cx_world* p_world, struct cx_world_blueprint* p_out);
+static void cx_ed_world_editor_start_runtime(void);
+static void cx_ed_world_editor_stop_runtime(void);
 
 void cx_ed_world_editor_init(struct platform_window* p_window, const char* s_world_blueprint_asset_name) {
 	ed.p_window = p_window;
@@ -225,6 +241,14 @@ void cx_ed_world_editor_init(struct platform_window* p_window, const char* s_wor
 		"Remove a component from an entity", cx_cmd_world_editor_entity_remove_component, CX_NULL,
 		CX_CONSOLE_COMMAND_PARAM(STRING("entity", "The entity to remove the component from"), REQUIRED),
 		CX_CONSOLE_COMMAND_PARAM(STRING("component", "The name of the component type to remove"), REQUIRED));
+
+	CX_NEW_CONSOLE_COMMAND(
+		"rt",
+		"Toggle runtime mode", cx_cmd_world_editor_toggle_runtime, CX_NULL,
+		CX_CONSOLE_COMMAND_NO_PARAMS);
+
+	void* p_vsource;
+	void* p_fsource;
 	
 	struct cx_shader* p_shader;
 
@@ -303,9 +327,10 @@ void cx_ed_world_editor_init(struct platform_window* p_window, const char* s_wor
 	cx_transform_gizmo_init_controls(&ed.gizmo);
 
 	struct cx_component_pool_def world_component_pool_defs[] = {
-		{ &cmp_type_static_mesh,  CX_WORLD_MAX_ENTITIES },
-		{ &cmp_type_collider,     512 },
-		{ &cmp_type_rigidbody,    128 }
+        { &cmp_type_camera,            4 },
+        { &cmp_type_player_controller, 4 },
+		{ &cmp_type_static_mesh,       CX_WORLD_MAX_ENTITIES },
+		{ &cmp_type_rigidbody,         512 }
 	};
 
 	cx_world_init(&ed.world, world_component_pool_defs, CX_ARRAY_LEN(world_component_pool_defs));
@@ -319,13 +344,65 @@ void cx_ed_world_editor_init(struct platform_window* p_window, const char* s_wor
 	cx_ed_world_editor_load_world_from_world_blueprint(s_world_blueprint_asset_name);
 
 	struct cx_asset_ref blueprint_asset_ref;
-	cx_asset_cache_find_by_name(CX_ASSET_TYPE_BLUEPRINT, "test", &blueprint_asset_ref);
+	if (cx_asset_cache_find_by_name(CX_ASSET_TYPE_BLUEPRINT, "test", &blueprint_asset_ref)) {
+        const struct cx_blueprint* p_blueprint = cx_asset_cache_acquire(&blueprint_asset_ref);
+        if (p_blueprint) {
+            cx_world_instantiate_blueprint(&ed.world, p_blueprint);
+            cx_asset_cache_release(&blueprint_asset_ref);
+        }
+	}
 
-	const struct cx_blueprint* p_blueprint = cx_asset_cache_acquire(&blueprint_asset_ref);
+    uint16_t entity_id;
+    struct transform* p_transform;
+    struct cx_cmp_rigidbody* p_cmp_rb;
+    struct physics_rigidbody* p_rb;
 
-	cx_world_instantiate_blueprint(&ed.world, p_blueprint);
+    entity_id = cx_world_entity_create(&ed.world); {
+        p_transform = cx_world_entity_get_transform(&ed.world, entity_id);
 
-	cx_asset_cache_release(&blueprint_asset_ref);
+        p_cmp_rb = cx_world_component_add(&ed.world, entity_id, &cmp_type_rigidbody);
+        p_cmp_rb->p_rigidbody =
+            (struct physics_rigidbody*)physics_world_new_object(&ed.physics_world, p_transform, CX_FALSE);
+        p_rb = p_cmp_rb->p_rigidbody;
+
+        physics_world_new_object_collider(&ed.physics_world, &p_rb->base, PHYSICS_COLLIDER_TYPE_plane);
+    }
+
+    entity_id = cx_world_entity_create(&ed.world); {
+        p_transform = cx_world_entity_get_transform(&ed.world, entity_id);
+        
+        p_cmp_rb = cx_world_component_add(&ed.world, entity_id, &cmp_type_rigidbody);
+        p_cmp_rb->p_rigidbody =
+            (struct physics_rigidbody*)physics_world_new_object(&ed.physics_world, p_transform, CX_TRUE);
+        p_rb = p_cmp_rb->p_rigidbody;
+        
+        physics_world_new_object_collider(&ed.physics_world, &p_rb->base, PHYSICS_COLLIDER_TYPE_sphere);
+    }
+
+    entity_id = cx_world_entity_create(&ed.world); {
+        p_transform = cx_world_entity_get_transform(&ed.world, entity_id);
+        
+        p_cmp_rb = cx_world_component_add(&ed.world, entity_id, &cmp_type_rigidbody);
+        p_cmp_rb->p_rigidbody =
+            (struct physics_rigidbody*)physics_world_new_object(&ed.physics_world, p_transform, CX_TRUE);
+        p_rb = p_cmp_rb->p_rigidbody;
+        
+        physics_world_new_object_collider(&ed.physics_world, &p_rb->base, PHYSICS_COLLIDER_TYPE_capsule);
+
+        struct cx_cmp_camera* p_cmp_camera = cx_world_component_add(&ed.world, entity_id, &cmp_type_camera);
+        cx_cmp_camera_set_perspective(p_cmp_camera, 1, 1, 0.1f, 10000.0f);
+    }
+
+    entity_id = cx_world_entity_create(&ed.world); {
+        p_transform = cx_world_entity_get_transform(&ed.world, entity_id);
+        
+        p_cmp_rb = cx_world_component_add(&ed.world, entity_id, &cmp_type_rigidbody);
+        p_cmp_rb->p_rigidbody =
+            (struct physics_rigidbody*)physics_world_new_object(&ed.physics_world, p_transform, CX_TRUE);
+        p_rb = p_cmp_rb->p_rigidbody;
+        
+        physics_world_new_object_collider(&ed.physics_world, &p_rb->base, PHYSICS_COLLIDER_TYPE_hull);
+    }
 }
 
 void cx_ed_world_editor_shutdown(void) {
@@ -333,6 +410,11 @@ void cx_ed_world_editor_shutdown(void) {
 }
 
 void cx_ed_world_editor_update(double dt_seconds) {
+    if (ed.b_runtime_mode) {
+        cx_runtime_update(&ed.runtime, dt_seconds);
+        return;
+    }
+
 	float move_direction[3] = {0};
 	if (!cx_console_get()->b_is_input_enabled) {
 		if (input_frame_is_key_down(KEY_a)) {
@@ -480,9 +562,22 @@ void cx_ed_world_editor_update(double dt_seconds) {
 	}
 
 	cx_world_compute_transforms(&ed.world);
+
+    if(input_frame_is_key_pressed(KEY_p)) {
+        ed.b_simulate = !ed.b_simulate;
+    }
+
+    if (ed.b_simulate) {
+        physics_world_step(&ed.physics_world, (float)dt_seconds);
+    }
 }
 
 void cx_ed_world_editor_draw(const struct cx_gfx_framebuffer* p_fb, uint32_t fb_width, uint32_t fb_height) {
+    if (ed.b_runtime_mode) {
+        cx_runtime_renderer_draw(&ed.runtime_renderer, &ed.runtime, p_fb, fb_width, fb_height);
+        return;
+    }
+
 	matrix_make_perspective_projection(
 		1,
 		(float)fb_width / (float)fb_height,
@@ -655,6 +750,90 @@ void cx_ed_world_editor_on_key(const void* p_e, void* p_user_ptr) {
 	}
 }
 
+void cx_ed_world_editor_convert_world_to_blueprint(
+    const struct cx_world* p_world, struct cx_world_blueprint* p_out) {
+
+	uint16_t entity_node_map[CX_WORLD_MAX_ENTITIES];
+
+	for (uint16_t i = 0; i < CX_WORLD_MAX_ENTITIES; ++i) {
+		if (!p_world->entities[i].b_alive) {
+			continue;
+		}
+
+		uint16_t node_id = cx_blueprint_create_node(&p_out->root);
+		entity_node_map[i] = node_id;
+
+		struct transform* p_transform = cx_blueprint_node_get_transform(&p_out->root, node_id);
+		*p_transform = p_world->entities[i].transform;
+		p_transform->p_local_transform = CX_NULL;
+
+		CX_LOG_FMT(INFO, ED_WORLD_EDITOR, "Saving entity to world blueprint: id=%u, node_id=%u\n", i, node_id);
+
+		for (uint16_t j = 0; j < p_world->num_component_pools; ++j) {
+			const struct cx_component_pool* p_pool = &ed.world.p_component_pools[j];
+			const uint16_t dense_index = p_pool->sparse[i];
+			if (dense_index >= p_pool->count || p_pool->p_dense_entities[dense_index] != i) {
+				continue;
+			}
+
+			CX_LOG_FMT(INFO, ED_WORLD_EDITOR, "  Saving component data: type='%s', size=%"CX_PRI_SIZE"\n",
+				p_pool->p_type->s_name, p_pool->p_type->size);
+
+			const size_t component_data_off = p_pool->p_type->size * dense_index;
+			const uint8_t* p_component_data = p_pool->p_dense_components + component_data_off;
+
+			void* p_node_component_data = cx_blueprint_node_add_component(&p_out->root, node_id, p_pool->p_type);
+	
+			memcpy(p_node_component_data, p_component_data, p_pool->p_type->size);
+		}
+	}
+
+	// Set up parent-child node relationships
+
+	for (uint16_t i = 0; i < CX_WORLD_MAX_ENTITIES; ++i) {
+		if (!p_world->entities[i].b_alive) {
+			continue;
+		}
+
+		for (uint16_t j = 0; j < CX_WORLD_MAX_ENTITIES; ++j) {
+			if (i == j || !p_world->entities[i].b_alive) {
+				continue;
+			}
+
+			if (p_world->entities[i].transform.p_local_transform != &p_world->entities[j].transform) {
+				continue;
+			}
+
+			CX_LOG_FMT(
+				INFO, 
+				ED_WORLD_EDITOR,
+				"Saving entity local transform: id=%u, parent_id=%u, node_id=%u, parent_node_id=%u\n",
+				i, j, entity_node_map[i], entity_node_map[j]);
+
+			cx_blueprint_node_set_parent(&p_out->root, entity_node_map[i], entity_node_map[j]);
+		}
+	}
+}
+
+void cx_ed_world_editor_start_runtime(void) {
+    ed.b_runtime_mode = CX_TRUE;
+
+    struct cx_world_blueprint world_blueprint = {0};
+    cx_ed_world_editor_convert_world_to_blueprint(&ed.world, &world_blueprint);
+
+    cx_runtime_init(&ed.runtime, CX_NULL);
+    cx_runtime_renderer_init(&ed.runtime_renderer);
+
+    cx_world_blueprint_free(&world_blueprint);
+}
+
+void cx_ed_world_editor_stop_runtime(void) {
+    ed.b_runtime_mode = CX_FALSE;
+
+    cx_runtime_shutdown(&ed.runtime);
+    cx_runtime_renderer_free(&ed.runtime_renderer);
+}
+
 cx_result cx_ed_world_editor_load_world_from_world_blueprint(const char* s_asset_name) {
 	if (cx_asset_ref_is_set(&ed.world_blueprint_asset_ref)) {
 		cx_ed_asset_library_save(ed.world_blueprint_asset_ref.asset_id);
@@ -795,7 +974,6 @@ int cx_cmd_world_editor_save_world_blueprint(
 		cx_flog_append(&flog, "File already exists\n");
 		cx_flog_end(p_context->p_flogger, &flog);
 	}
-
 
 	return result;
 }
@@ -997,4 +1175,19 @@ int cx_cmd_world_editor_entity_remove_component(
 	cx_flog_end(p_context->p_flogger, &flog_builder);
 
 	return cx_ed_world_editor_entity_remove_component(entity_id, p_type);
+}
+
+int cx_cmd_world_editor_toggle_runtime(
+	const struct cx_command_args* p_args, const struct cx_command_context* p_context) {
+
+    CX_UNUSED(p_args);
+    CX_UNUSED(p_context);
+
+    if (ed.b_runtime_mode) {
+        cx_ed_world_editor_stop_runtime();
+    } else {
+        cx_ed_world_editor_start_runtime();
+    }
+
+    return CX_SUCCESS;
 }

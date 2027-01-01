@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-#include "cx_error.h"
 #include "cx_macro.h"
+#include "cx_result.h"
 #include "keys.h"
 #include "mouse_buttons.h"
 
@@ -35,7 +35,7 @@ struct platform_window {
 	CX_OPAQUE_INTERNALS(50);
 };
 
-enum cx_error platform_window_create(
+cx_result platform_window_create(
 	uint32_t width, uint32_t height,
 	const char* s_title,
 	void(*f_callback_on_created)(struct platform_window*, void*),

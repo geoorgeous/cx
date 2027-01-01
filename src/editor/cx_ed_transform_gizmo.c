@@ -377,6 +377,8 @@ void cx_transform_gizmo_record_draw_commands(
 			}
 			break;
 		}
+
+        default: break;
 	}
 }
 

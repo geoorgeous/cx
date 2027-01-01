@@ -96,6 +96,12 @@
 #define CX_LOG_LABEL_ERROR     "   ERROR"
 #define CX_LOG_LABEL_UNDEFINED "        "
 
+#define CX_LOG_COLOR_TRACE     "\x1b[90m"
+#define CX_LOG_COLOR_INFO      "\x1b[0m"
+#define CX_LOG_COLOR_WARNING   "\x1b[33m"
+#define CX_LOG_COLOR_ERROR     "\x1b[31m"
+#define CX_LOG_COLOR_UNDEFINED "\x1b[0m"
+
 #define CX_LOG_CAT_ALL      0
 #define CX_LOG_CAT_DONTCARE 0
 
@@ -142,5 +148,7 @@ void cx_log_fmt(int level, const char* s_cat, const char* s_fmt, ...);
  * If `min_level` is `CX_LOG_LEVEL_SILENT` then log messages with a log category matching `s_cat` will be silenced.
  */
 void cx_log_cat_set(const char* s_cat, int min_level);
+
+void cx_log_set_color_output(int b_enabled);
 
 #endif

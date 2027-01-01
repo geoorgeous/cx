@@ -596,6 +596,10 @@ void cx_ed_import_gltf_animation(struct cx_ed_import_gltf_context* p_context, si
 				transform_animation.target = TRANSFORM_ANIMATION_TARGET_scale;
 				break;
 			}
+            default: {
+                CX_UNREACHABLE();
+                break;
+            }
 		}
 
 		transform_animation.sampler.num_keyframes = p_gltf_sampler_input_accessor->count;
@@ -615,6 +619,10 @@ void cx_ed_import_gltf_animation(struct cx_ed_import_gltf_context* p_context, si
 				transform_animation.sampler.interpolation_mode = TRANSFORM_ANIMATION_INTERPOLATION_MODE_cubic_spline;
 				break;
 			}
+            default: {
+                CX_UNREACHABLE();
+                break;
+            }
 		}
 
 		transform_animation.sampler.p_keyframe_timestamps =
@@ -799,6 +807,10 @@ size_t cx_ed_import_gltf_compute_accessor_element_size(const struct gltf_accesso
 		case GLTF_ACCESSOR_TYPE_mat2:   num_components = 4; break;
 		case GLTF_ACCESSOR_TYPE_mat3:   num_components = 9; break;
 		case GLTF_ACCESSOR_TYPE_mat4:   num_components = 16; break;
+        default: {
+            CX_UNREACHABLE();
+            break;
+        }
 	};
 	size_t component_size = 0;
 	switch (p_gltf_accessor->component_type) {
@@ -808,6 +820,10 @@ size_t cx_ed_import_gltf_compute_accessor_element_size(const struct gltf_accesso
 		case GLTF_ACCESSOR_COMPONENT_TYPE_unsigned_short: component_size = 2; break;
 		case GLTF_ACCESSOR_COMPONENT_TYPE_unsigned_int:
 		case GLTF_ACCESSOR_COMPONENT_TYPE_float:          component_size = 4; break;
+        default: {
+            CX_UNREACHABLE();
+            break;
+        }
 	}
 	return num_components * component_size;
 }
@@ -898,6 +914,13 @@ enum cx_mesh_vertex_index_type gltf_enum_to_vertex_index_type(enum gltf_accessor
 	switch (e) {
 		case GLTF_ACCESSOR_COMPONENT_TYPE_unsigned_byte:  return CX_MESH_VERTEX_INDEX_TYPE_u8;
 		case GLTF_ACCESSOR_COMPONENT_TYPE_unsigned_short: return CX_MESH_VERTEX_INDEX_TYPE_u16;
-		default:                                          return CX_MESH_VERTEX_INDEX_TYPE_u32;
+        case GLTF_ACCESSOR_COMPONENT_TYPE_byte:
+        case GLTF_ACCESSOR_COMPONENT_TYPE_short:
+        case GLTF_ACCESSOR_COMPONENT_TYPE_unsigned_int:
+        case GLTF_ACCESSOR_COMPONENT_TYPE_float:          return CX_MESH_VERTEX_INDEX_TYPE_u32;
+        default: {
+            CX_UNREACHABLE();
+            return 0;
+        }
 	}
 }

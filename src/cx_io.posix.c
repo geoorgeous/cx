@@ -4,6 +4,16 @@
 
 #include "cx_io.h"
 
+int cx_io_filepath_is_file(const char* s_filepath) {
+	struct stat st;
+	return stat(s_filepath, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+int cx_io_filepath_is_dir(const char* s_filepath) {
+	struct stat st;
+	return stat(s_filepath, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
 struct cx_io_dir_internals {
 	DIR* p_dir;
 };

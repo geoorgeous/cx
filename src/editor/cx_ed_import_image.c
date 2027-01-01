@@ -68,6 +68,7 @@ void cx_ed_import_image_from_stbi_retval(
 		case 1: p_image->pixel_data_format.pixel_format = CX_PIXEL_FORMAT_red; break;
 		case 2: p_image->pixel_data_format.pixel_format = CX_PIXEL_FORMAT_rg; break;
 		case 3: p_image->pixel_data_format.pixel_format = CX_PIXEL_FORMAT_rgb; break;
+        default:
 		case 4: p_image->pixel_data_format.pixel_format = CX_PIXEL_FORMAT_rgba; break;
 	}
 	

@@ -9,13 +9,12 @@
 
 #include "cx_dbg.h"
 #include "cx_logging.h"
-#include "cx_error.h"
 #include "platform_window.h"
 #include "input.h"
 #include "keys.h"
 #include "platform_window.x11.h"
 
-static enum cx_error x11_init_connection(void);
+static cx_result     x11_init_connection(void);
 static void          x11_close_connection(void);
 static enum key      x11_keycode_to_key(unsigned int keycode);
 static unsigned int  x11_mods_to_input_mods(unsigned int mods);
@@ -26,16 +25,16 @@ static Display* p_x11_display;
 static XIM      x11_input_method;
 static int      num_x11_windows;
 
-enum cx_error platform_window_create(
+cx_result platform_window_create(
 	uint32_t width, uint32_t height,
 	const char* s_title,
 	void(*f_callback_on_created)(struct platform_window*, void*),
 	void* f_callback_on_created_user_ptr,
 	struct platform_window* p_out_window) {
 
-	enum cx_error err = x11_init_connection();
-	if (err != CX_ERROR_none) {
-		return err;
+	cx_result result = x11_init_connection();
+	if (result != CX_SUCCESS) {
+		return result;
 	}
 
 	if (!width) {
@@ -86,7 +85,7 @@ enum cx_error platform_window_create(
 
 	if (!p_chosen_visual_info) {
 		CX_DBG(CX_LOG(ERROR, PLATFORM_WINDOW, "Failed to find required visual info\n"));
-		return CX_ERROR_api_glx;
+		return CX_ERROR_GFX;
 	}
 
 	const Colormap x11_cmap = XCreateColormap(p_x11_display, root_window, p_chosen_visual_info->visual, AllocNone);
@@ -126,8 +125,7 @@ enum cx_error platform_window_create(
 
 	if (!x11_window) {
 		CX_DBG(CX_LOG(ERROR, PLATFORM_WINDOW, "Failed to create platform window\n"));
-
-		return CX_ERROR_api_x11;
+		return CX_ERROR_OS;
 	}
 
 	XIC x11_input_ctx = XCreateIC(x11_input_method,
@@ -138,7 +136,7 @@ enum cx_error platform_window_create(
 
 	if (!x11_input_ctx) {
 		CX_DBG(CX_LOG(ERROR, PLATFORM_WINDOW, "Failed to create platform input context\n"));
-		return CX_ERROR_api_x11;
+		return CX_ERROR_OS;
 	}
 
 	XStoreName(p_x11_display, x11_window, s_title);
@@ -184,7 +182,7 @@ enum cx_error platform_window_create(
 		p_out_window->f_callback_on_created_(p_out_window, p_out_window->p_callback_on_created_user_ptr_);
 	}
 
-	return CX_ERROR_none;
+	return CX_SUCCESS;
 }
 
 void platform_window_destroy(struct platform_window* p_window) {
@@ -426,15 +424,15 @@ void platform_window_size(
 		&b, &d);
 }
 
-enum cx_error x11_init_connection(void) {
+cx_result x11_init_connection(void) {
 	if (p_x11_display) {
-		return CX_ERROR_none;
+		return CX_ERROR_SUCCESS;
 	}
 
 	p_x11_display = XOpenDisplay(NULL);
 
 	if (!p_x11_display) {
-		return CX_ERROR_api_x11;
+		return CX_ERROR_OS;
 	}
 
 	(void)XSetLocaleModifiers("");
@@ -446,14 +444,14 @@ enum cx_error x11_init_connection(void) {
 	}
 
 	if (!x11_input_method) {
-		return CX_ERROR_api_x11;
+		return CX_ERROR_OS;
 	}
 
 	(void)XSetErrorHandler(x11_error_handler);
 
 	CX_LOG(INFO, PLATFORM_WINDOW, "Connection to X server established\n");
 
-	return CX_ERROR_none;
+	return CX_SUCCESS;
 }
 
 void x11_close_connection(void) {

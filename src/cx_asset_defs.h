@@ -22,8 +22,8 @@ typedef uint8_t cx_asset_type;
 typedef uint32_t cx_asset_id;
 
 struct cx_asset_ref {
-	cx_asset_id asset_id;
 	void** pp_asset;
+	cx_asset_id asset_id;
 };
 
 struct cx_stream;

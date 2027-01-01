@@ -83,11 +83,11 @@ struct cx_var_candidates_list {
 typedef void (*cx_var_candidate_provider_fn)(struct cx_var_candidates_list* p_out_candidates);
 
 struct cx_var_candidates {
-	enum cx_var_candidates_provider_type provider_type;
 	union {
 		struct cx_var_candidates_list list;
 		cx_var_candidate_provider_fn f;
 	} provider;
+	enum cx_var_candidates_provider_type provider_type;
 };
 
 struct cx_var_enum_map_entry {
@@ -101,14 +101,14 @@ struct cx_var_enum_map {
 };
 
 struct cx_var_desc {
-	const char* s_name;
-	const char* s_desc;
-	enum cx_var_type type;
 	union {
 		struct cx_var_candidates string_candidates;
 		struct cx_var_numeric_constraints numeric_constraints;
 		struct cx_var_enum_map enum_map;
 	} type_metadata;
+	const char* s_name;
+	const char* s_desc;
+	enum cx_var_type type;
 };
 
 struct cx_var {
@@ -134,7 +134,8 @@ enum cx_var_parse_result {
 	CX_VAR_PARSE_RESULT_expected_int,
 	CX_VAR_PARSE_RESULT_expected_float,
 	CX_VAR_PARSE_RESULT_out_of_range,
-	CX_VAR_PARSE_RESULT_invalid_enum
+	CX_VAR_PARSE_RESULT_invalid_enum,
+    CX_VAR_PARSE_RESULT_invalid_type
 };
 
 const char* cx_var_type_str(enum cx_var_type type);

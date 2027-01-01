@@ -138,68 +138,72 @@ void cx_console_on_key(const void* p_event, void* p_user_ptr) {
 		return;
 	}
 
-	switch (p_e->key) {
-		case KEY_left: {
-			if (p_e->mods & INPUT_MOD_ctrl) {
-				cx_text_edit_cursor_prev_word(&p_console->input.text);
-			} else {
-				cx_text_edit_cursor_offset(&p_console->input.text, -1);
-			}
-			break;
-		}
-		case KEY_right: {
-			if (p_e->mods & INPUT_MOD_ctrl) {
-				cx_text_edit_cursor_next_word(&p_console->input.text);
-			} else {
-				cx_text_edit_cursor_offset(&p_console->input.text, 1);
-			}
-			break;
-		}
-		case KEY_up: {
-			cx_console_history_set(p_console, p_console->history.index + 1);
-			break;
-		}
-		case KEY_down: {
-			cx_console_history_set(p_console, p_console->history.index - 1);
-			break;
-		}
-		case KEY_backspace: {
-			cx_text_edit_delete(&p_console->input.text, -1);
-			break;
-		}
-		case KEY_delete: {
-			cx_text_edit_delete(&p_console->input.text, 1);
-			break;
-		}
-		case KEY_home: {
-			cx_text_edit_cursor_set(&p_console->input.text, 0);
-			break;
-		}
-		case KEY_end: {
-			cx_text_edit_cursor_set(&p_console->input.text, p_console->input.text.len);
-			break;
-		}
-		case KEY_enter: {
-			cx_alloc_ring_push(
-				&p_console->history.ring,
-				p_console->input.text.p_buf,
-				p_console->input.text.len + 1,
-				CX_ALLOC_RING_PUSH_POLICY_auto);
-			cx_command_registry_execute(
-				&p_console->command_registry,
-				p_console->input.text.p_buf,
-				&p_console->flogger);
-			cx_console_history_set(p_console, -1);
-			cx_text_edit_clear(&p_console->input.text);
-			break;
-		}
-		case KEY_tab: {
-			break;
-		}
-		case KEY_escape: {
-			cx_console_set_is_input_enabled(p_console, 0);
-		}
-		default: break;
+    if (p_e->key == KEY_left) {
+        if (p_e->mods & INPUT_MOD_ctrl) {
+            cx_text_edit_cursor_prev_word(&p_console->input.text);
+        } else {
+            cx_text_edit_cursor_offset(&p_console->input.text, -1);
+        }
+        return;
+	}
+
+    if (p_e->key == KEY_right) {
+        if (p_e->mods & INPUT_MOD_ctrl) {
+            cx_text_edit_cursor_next_word(&p_console->input.text);
+        } else {
+            cx_text_edit_cursor_offset(&p_console->input.text, 1);
+        }
+        return;
+	}
+
+    if (p_e->key == KEY_up) {
+        cx_console_history_set(p_console, p_console->history.index + 1);
+        return;
+    }
+
+    if (p_e->key == KEY_down) {
+        cx_console_history_set(p_console, p_console->history.index - 1);
+        return;
+    }
+
+    if (p_e->key == KEY_backspace) {
+        cx_text_edit_delete(&p_console->input.text, -1);
+        return;
+    }
+
+    if (p_e->key == KEY_delete) {
+        cx_text_edit_delete(&p_console->input.text, 1);
+        return;
+    }
+
+    if (p_e->key == KEY_home) {
+        cx_text_edit_cursor_set(&p_console->input.text, 0);
+        return;
+    }
+
+    if (p_e->key == KEY_end) {
+        cx_text_edit_cursor_set(&p_console->input.text, p_console->input.text.len);
+        return;
+    }
+
+    if (p_e->key == KEY_enter) {
+        cx_alloc_ring_push(
+            &p_console->history.ring,
+            p_console->input.text.p_buf,
+            p_console->input.text.len + 1,
+            CX_ALLOC_RING_PUSH_POLICY_auto);
+        cx_command_registry_execute(
+            &p_console->command_registry,
+            p_console->input.text.p_buf,
+            &p_console->flogger);
+        cx_console_history_set(p_console, -1);
+        cx_text_edit_clear(&p_console->input.text);
+        return;
+    }
+
+    if (p_e->key == KEY_escape) {
+        cx_console_set_is_input_enabled(p_console, 0);
+        return;
 	}
 }
 
