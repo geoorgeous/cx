@@ -174,7 +174,7 @@ static void cx_ed_world_editor_start_runtime(void);
 static void cx_ed_world_editor_stop_runtime(void);
 
 void cx_ed_world_editor_init(struct platform_window* p_window, const char* s_world_blueprint_asset_name) {
-	ed.p_window = p_window;
+    ed.p_window = p_window;
 
 	ed.flog_builder = (struct cx_flog_builder) {
 		.p_buf = ed.flog_builder_str_buf,
@@ -556,11 +556,17 @@ void cx_ed_world_editor_update(double dt_seconds) {
 }
 
 void cx_ed_world_editor_draw(const struct cx_gfx_framebuffer* p_fb, uint32_t fb_width, uint32_t fb_height) {
+	glEnable(GL_CULL_FACE);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LESS);
+
+	glDepthMask(GL_TRUE);
+
     if (ed.b_runtime_mode) {
         cx_runtime_renderer_draw(&ed.runtime_renderer, &ed.runtime, p_fb, fb_width, fb_height);
         return;
     }
-
+    
 	matrix_make_perspective_projection(
 		1,
 		(float)fb_width / (float)fb_height,
@@ -569,12 +575,6 @@ void cx_ed_world_editor_draw(const struct cx_gfx_framebuffer* p_fb, uint32_t fb_
 		   
 	// WORLD
 	
-	glEnable(GL_CULL_FACE);
-	glEnable(GL_DEPTH_TEST);
-	glDepthFunc(GL_LESS);
-
-	glDepthMask(GL_TRUE);
-
 	struct cx_render_pass_execute_info render_pass_execute_info = {
 		.p_framebuffer = p_fb,
 		.viewport = { 0, 0, (int32_t)fb_width, (int32_t)fb_height },
@@ -763,7 +763,7 @@ void cx_ed_world_editor_start_runtime(void) {
     struct cx_world_blueprint world_blueprint = {0};
     cx_ed_world_editor_convert_world_to_blueprint(&ed.world, &world_blueprint);
 
-    cx_runtime_init(&ed.runtime, CX_NULL);
+    cx_runtime_init(&ed.runtime, &world_blueprint);
     cx_runtime_renderer_init(&ed.runtime_renderer);
 
     cx_world_blueprint_free(&world_blueprint);
@@ -1130,6 +1130,8 @@ int cx_cmd_world_editor_toggle_runtime(
     } else {
         cx_ed_world_editor_start_runtime();
     }
+
+    cx_console_set_is_input_enabled(cx_console_get(), CX_FALSE);
 
     return CX_SUCCESS;
 }
