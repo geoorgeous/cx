@@ -121,10 +121,16 @@ int cx_world_entity_is_alive(const struct cx_world* p_world, uint16_t entity_id)
 }
 
 struct transform* cx_world_entity_get_transform(struct cx_world* p_world, uint16_t entity_id) {
+    if (!cx_world_entity_is_alive(p_world, entity_id)) {
+        return CX_NULL;
+    }
 	return &p_world->entities[entity_id].transform;
 }
 
 const struct transform* cx_world_entity_get_transform_const(const struct cx_world* p_world, uint16_t entity_id) {
+    if (!cx_world_entity_is_alive(p_world, entity_id)) {
+        return CX_NULL;
+    }
 	return &p_world->entities[entity_id].transform;
 }
 
