@@ -6,7 +6,8 @@
 #include "cx_asset_defs.h"
 #include "cx_asset_package.h"
 #include "cx_blueprint.h"
-#include "cx_cmp_collider.h"
+#include "cx_cmp_camera.h"
+#include "cx_cmp_player_controller.h"
 #include "cx_cmp_rigidbody.h"
 #include "cx_cmp_static_mesh.h"
 #include "cx_command.h"
@@ -220,8 +221,9 @@ int cx_app_init(
 		CX_NULL,
 		cx_world_blueprint_asset_free);
 	
+    cx_component_register_type(&cmp_type_camera);
+    cx_component_register_type(&cmp_type_player_controller);
 	cx_component_register_type(&cmp_type_static_mesh);
-	cx_component_register_type(&cmp_type_collider);
 	cx_component_register_type(&cmp_type_rigidbody);
 
 	if (cx_asset_package_import("res/builtin/core.cxpkg", &cx_app.builtin_asset_pkg)) {
