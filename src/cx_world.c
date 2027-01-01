@@ -175,9 +175,10 @@ void* cx_world_component_add(
 	
 	p_pool->count++;
 
-	CX_DBG(CX_LOG_FMT(INFO, WORLD, "Component added to entity: type='%s', entity=%u\n",
+	CX_DBG(CX_LOG_FMT(INFO, WORLD, "Component added to entity: type='%s', entity=%u, pool_count=%u\n",
 		p_component_type->s_name,
-		entity_id));
+		entity_id,
+        p_pool->count));
 
 	return p_pool->p_dense_components + p_component_type->size * p_pool->sparse[entity_id];
 }
