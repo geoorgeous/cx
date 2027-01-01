@@ -1032,6 +1032,14 @@ int cx_cmd_world_editor_entity_clone(
 }
 
 cx_result cx_ed_world_editor_entity_set_parent(uint16_t entity_id, uint16_t parent_entity_id) {
+    struct transform* p_transform = cx_world_entity_get_transform(&ed.world, entity_id);
+    struct transform* p_parent_transform = cx_world_entity_get_transform(&ed.world, parent_entity_id);
+    if (p_transform == CX_NULL || p_parent_transform == CX_NULL) {
+        return 1;
+    }
+    
+    transform_set_local_transform(p_transform, p_parent_transform, CX_TRUE);
+
 	return CX_SUCCESS;
 }
 
