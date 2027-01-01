@@ -1,17 +1,16 @@
 #include "cx_asset_cache.h"
 #include "cx_cmp_rigidbody.h"
 #include "cx_cmp_static_mesh.h"
-#include "cx_color.h"
-#include "cx_image.h"
+#include "cx_gfx_mesh.h"
+#include "cx_material.h"
 #include "cx_mesh_gen.h"
 #include "cx_mesh_data.h"
 #include "cx_object_id_capturer.h"
-#include "cx_render_pass.h"
-#include "cx_texture.h"
+#include "cx_render_draw_command.h"
+#include "cx_shader.h"
 #include "cx_world.h"
 #include "cx_world_renderer.h"
 #include "half_edge.h"
-#include "material.h"
 #include "matrix.h"
 #include "physics.h"
 #include "quickhull.h"
@@ -27,25 +26,45 @@ static struct {
     struct cx_gfx_mesh capsule_middle;
 } meshes;
 
-static struct cx_gfx_texture texture_white_1x1;
-static float color_white[3] = { 1, 1, 1 };
+static struct cx_gfx_shader_program_input_block draw_shader_program_input_set_blocks[1024];
+static uint32_t num_draw_shader_program_input_set_blocks;
+
 static float collider_transforms[1024][16];
-static uint32_t collider_transforms_len;
-static struct cx_color color_collider;
-static struct cx_color color_rigidbody;
+static uint32_t num_collider_transforms;
+
+static struct cx_world_renderer_object_picker_object_data {
+    float transform[16];
+    uint32_t object_id;
+} picker_pass_object_data[1024];
+static uint32_t num_picker_pass_object_data;
+
+static struct cx_asset_ref g_object_id_shader_asset_ref;
+
+static struct cx_material material_physics_collider;
+static struct cx_material material_physics_rigidbody;
 
 static void cx_world_renderer_init(void);
+void cx_world_renderer_push_forward_pass_command(
+	struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
+	const float* p_trs,
+	struct cx_material* p_material,
+	const struct cx_gfx_mesh* p_mesh);
+void cx_world_renderer_push_object_id_pass_command(
+	struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
+	const float* p_trs,
+	uint32_t object_id,
+	const struct cx_gfx_mesh* p_mesh);
 static void cx_world_renderer_make_entity_collider_trs_plane(
     const struct transform* p_transform,
     const struct physics_plane* p_plane,
     float* p_out_trs);
 static void cx_world_renderer_push_collider_shape_render_command_forward_pass_plane(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_command_buffer,
     const struct transform* p_transform,
     const struct physics_plane* p_plane,
-    const struct cx_color* p_color);
+    struct cx_material* p_material);
 static void cx_world_renderer_push_collider_shape_render_command_picker_pass_plane(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_command_buffer,
     const struct transform* p_transform,
     const struct physics_plane* p_plane,
     uint32_t object_id);
@@ -54,12 +73,12 @@ static void cx_world_renderer_make_entity_collider_trs_sphere(
     const struct physics_sphere* p_sphere,
     float* p_out_trs);
 static void cx_world_renderer_push_collider_shape_render_command_forward_pass_sphere(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_sphere* p_sphere,
-    const struct cx_color* p_color);
+    struct cx_material* p_material);
 static void cx_world_renderer_push_collider_shape_render_command_picker_pass_sphere(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_sphere* p_sphere,
     uint32_t object_id);
@@ -70,37 +89,34 @@ static void cx_world_renderer_make_entity_collider_trs_capsule(
     float* p_out_trs_cap_p1,
     float* p_out_trs_middle);
 static void cx_world_renderer_push_collider_shape_render_command_forward_pass_capsule(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_capsule* p_capsule,
-    const struct cx_color* p_color);
+    struct cx_material* p_material);
 static void cx_world_renderer_push_collider_shape_render_command_picker_pass_capsule(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_capsule* p_capsule,
     uint32_t object_id);
 static void cx_world_renderer_push_collider_shape_render_command_forward_pass_hull(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_hull* p_hull,
-    const struct cx_color* p_color);
+    struct cx_material* p_material);
 static void cx_world_renderer_push_collider_shape_render_command_picker_pass_hull(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_hull* p_hull,
     uint32_t object_id);
 static void cx_world_renderer_get_physics_hull_mesh(const struct physics_hull* p_hull, struct cx_gfx_mesh** pp_out);
 
-static struct cx_world_renderer_object_picker_object_data {
-    float transform[16];
-    uint32_t object_id;
-} picker_pass_object_data[1024];
-
-void cx_world_renderer_record_forward_pass_commands(
+void cx_world_renderer_record_draw_commands_lit(
 	const struct cx_world* p_world,
-	struct cx_render_command_buffer* p_render_command_buffer) {
+	struct cx_render_draw_command_buffer* p_render_draw_command_buffer) {
 
 	cx_world_renderer_init();
+
+	num_draw_shader_program_input_set_blocks = 0;
 
 	const struct cx_component_pool* p_static_mesh_pool = cx_world_get_component_pool(p_world, &cmp_type_static_mesh);
 	struct cx_cmp_static_mesh* p_static_meshes = (void*)p_static_mesh_pool->p_dense_components;
@@ -108,40 +124,43 @@ void cx_world_renderer_record_forward_pass_commands(
 	for (size_t i = 0; i < p_static_mesh_pool->count; ++i) {
 		struct static_mesh* p_static_mesh = cx_asset_cache_acquire(&p_static_meshes[i].asset_ref);
 
-		const struct transform* p_transform =
-			cx_world_entity_get_transform_const(p_world, p_static_mesh_pool->p_dense_entities[i]);
-
 		if (!p_static_mesh->b_loaded_device_meshes) {
 			static_mesh_load_device_meshes(p_static_mesh);
 		}
 
+		const struct transform* p_transform =
+			cx_world_entity_get_transform_const(p_world, p_static_mesh_pool->p_dense_entities[i]);
+
+		struct cx_gfx_shader_program_input_block* p_input_block =
+			&draw_shader_program_input_set_blocks[num_draw_shader_program_input_set_blocks++];
+
+		p_input_block->s_name = "blk_object";
+		p_input_block->p_data = p_transform->world_trs_matrix;
+		p_input_block->size = sizeof(p_transform->world_trs_matrix);
+
 		for (size_t j = 0; j < p_static_mesh->num_primitives; ++j) {
-			const struct cx_gfx_texture* p_gfx_texture = &texture_white_1x1;
-			const float* p_color = color_white;
-			
 			struct cx_asset_ref* p_material_asset_ref = &p_static_mesh->p_primitives_material_asset_refs[j];
-			if (cx_asset_ref_is_set(p_material_asset_ref)) {
-				struct material* p_material = cx_asset_cache_acquire(p_material_asset_ref);
+			struct cx_material* p_material = cx_asset_cache_acquire(p_material_asset_ref);
+			struct cx_shader* p_pipeline_shader = cx_asset_cache_acquire(&p_material->pipeline_shader_asset_ref);
 
-				if (cx_asset_ref_is_set(&p_material->texture_asset_ref)) {
-					struct cx_texture* p_texture = cx_asset_cache_acquire(&p_material->texture_asset_ref);
-					cx_texture_load_gfx_texture(p_texture, CX_FALSE);
-					p_gfx_texture = &p_texture->gfx_texture_;
-				}
-				p_color = p_material->color;
-			}
+			struct cx_render_draw_command draw_command = {
+				.pipeline = {
+					.p_shader = p_pipeline_shader,
+					.state = p_material->pipeline_state
+				},
+				.material_input_set = p_material->shader_program_input_set,
+				.draw_input_set = {
+					.p_blocks = p_input_block,
+					.num_blocks = 1
+				},
+				.p_mesh = &p_static_mesh->p_gfx_meshes[j]
+			};
 
-			cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-				.p_mesh = &p_static_mesh->p_gfx_meshes[j],
-				.p_object_data = p_transform->world_trs_matrix,
-				.p_material_data = p_color,
-				.p_opaque_resources = { p_gfx_texture },
-				.num_opaque_params = 1
-			}));
+			cx_render_draw_command_buffer_push(p_render_draw_command_buffer, &draw_command);
 		}
 	}
 
-    collider_transforms_len = 0;
+    num_collider_transforms = 0;
 
     const struct cx_component_pool* p_rigidbody_pool = cx_world_get_component_pool(p_world, &cmp_type_rigidbody);
 	struct cx_cmp_rigidbody* p_rigidbodies = (void*)p_rigidbody_pool->p_dense_components;
@@ -156,42 +175,43 @@ void cx_world_renderer_record_forward_pass_commands(
 		const struct transform* p_transform =
 			cx_world_entity_get_transform_const(p_world, p_rigidbody_pool->p_dense_entities[i]);
 
-        const struct cx_color* p_color = p_rb->base.b_is_rigidbody_ ? &color_rigidbody : &color_collider;
+        struct cx_material* p_material =
+			p_rb->base.b_is_rigidbody_ ? &material_physics_rigidbody : &material_physics_collider;
 
         switch (p_rb->base.p_collider_->type) {
             case PHYSICS_COLLIDER_TYPE_plane: {
                 cx_world_renderer_push_collider_shape_render_command_forward_pass_plane(
-                    p_render_command_buffer,
+                    p_render_draw_command_buffer,
                     p_transform,
                     &p_rb->base.p_collider_->shape.as_plane,
-                    p_color);
+                    p_material);
                 break;
             }
 
             case PHYSICS_COLLIDER_TYPE_sphere: {
                 cx_world_renderer_push_collider_shape_render_command_forward_pass_sphere(
-                    p_render_command_buffer,
+                    p_render_draw_command_buffer,
                     p_transform,
                     &p_rb->base.p_collider_->shape.as_sphere,
-                    p_color);
+                    p_material);
                 break;
             }
 
             case PHYSICS_COLLIDER_TYPE_capsule: {
                 cx_world_renderer_push_collider_shape_render_command_forward_pass_capsule(
-                    p_render_command_buffer,
+                    p_render_draw_command_buffer,
                     p_transform,
                     &p_rb->base.p_collider_->shape.as_capsule,
-                    p_color);
+                    p_material);
                 break;
             }
 
             case PHYSICS_COLLIDER_TYPE_hull: {
                 cx_world_renderer_push_collider_shape_render_command_forward_pass_hull(
-                    p_render_command_buffer,
+                    p_render_draw_command_buffer,
                     p_transform,
                     &p_rb->base.p_collider_->shape.as_hull,
-                    p_color);
+                    p_material);
                 break;
             }
 
@@ -200,9 +220,20 @@ void cx_world_renderer_record_forward_pass_commands(
     }
 }
 
-void cx_world_renderer_record_picker_pass_commands(
+void cx_world_renderer_record_draw_commands_object_id(
 	const struct cx_world* p_world,
-	struct cx_render_command_buffer* p_render_command_buffer) {
+	struct cx_render_draw_command_buffer* p_render_draw_command_buffer) {
+
+	cx_world_renderer_init();
+
+	if (!cx_asset_ref_is_set(&g_object_id_shader_asset_ref)) {
+		cx_asset_cache_find_by_name(CX_ASSET_TYPE_SHADER, "shader_object_id", &g_object_id_shader_asset_ref);
+	}
+
+	struct cx_shader* p_shader = cx_asset_cache_acquire(&g_object_id_shader_asset_ref);
+
+	num_picker_pass_object_data = 0;
+	num_draw_shader_program_input_set_blocks = 0;
 
 	const struct cx_component_pool* p_static_mesh_pool = cx_world_get_component_pool(p_world, &cmp_type_static_mesh);
 	struct cx_cmp_static_mesh* p_static_meshes = (void*)p_static_mesh_pool->p_dense_components;
@@ -210,26 +241,47 @@ void cx_world_renderer_record_picker_pass_commands(
 	for (size_t i = 0; i < p_static_mesh_pool->count; ++i) {
 		struct static_mesh* p_static_mesh = cx_asset_cache_acquire(&p_static_meshes[i].asset_ref);
 
-		const struct transform* p_transform =
-			cx_world_entity_get_transform_const(p_world, p_static_mesh_pool->p_dense_entities[i]);
-
 		if (!p_static_mesh->b_loaded_device_meshes) {
 			static_mesh_load_device_meshes(p_static_mesh);
 		}
 
+		struct cx_world_renderer_object_picker_object_data* p_object_data =
+			&picker_pass_object_data[num_picker_pass_object_data++];
+
+		struct cx_gfx_shader_program_input_block* p_input_block =
+			&draw_shader_program_input_set_blocks[num_draw_shader_program_input_set_blocks++];
+
+		p_input_block->s_name = "blk_object";
+		p_input_block->p_data = p_object_data;
+		p_input_block->size = sizeof(*p_object_data);
+
+		const struct transform* p_transform =
+			cx_world_entity_get_transform_const(p_world, p_static_mesh_pool->p_dense_entities[i]);
+
+		matrix_copy(p_transform->world_trs_matrix, p_object_data->transform);
+
+		p_object_data->object_id =
+			CX_OBJECT_ID_MAKE(CX_OBJECT_ID_CATEGORY_ENTITY, p_static_mesh_pool->p_dense_entities[i]);
+
 		for (size_t j = 0; j < p_static_mesh->num_primitives; ++j) {
-            struct cx_world_renderer_object_picker_object_data* p_object_data =
-                &picker_pass_object_data[p_render_command_buffer->num];
-
-			matrix_copy(p_transform->world_trs_matrix, p_object_data->transform);
-
-			p_object_data->object_id =
-				CX_OBJECT_ID_MAKE(CX_OBJECT_ID_CATEGORY_ENTITY, p_static_mesh_pool->p_dense_entities[i]);
-
-			cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-				.p_mesh = p_static_mesh->p_gfx_meshes + j,
-				.p_object_data = p_object_data,
-			}));
+			struct cx_render_draw_command draw_command = {
+				.pipeline = {
+					.p_shader = p_shader,
+					.state = {
+						.flags =
+							CX_RENDER_PIPELINE_FLAG_depth_test_enabled |
+							CX_RENDER_PIPELINE_FLAG_depth_writes_enabled,
+						.depth_test_func = CX_DEPTH_TEST_FUNC_always,
+						.cull_mode = CX_CULL_MODE_back
+					}
+				},
+				.draw_input_set = {
+					.p_blocks = p_input_block,
+					.num_blocks = 1
+				},
+				.p_mesh = &p_static_mesh->p_gfx_meshes[j]
+			};
+			cx_render_draw_command_buffer_push(p_render_draw_command_buffer, &draw_command);
 		}
 	}
 
@@ -252,7 +304,7 @@ void cx_world_renderer_record_picker_pass_commands(
         switch (p_rb->base.p_collider_->type) {
             case PHYSICS_COLLIDER_TYPE_plane: {
                 cx_world_renderer_push_collider_shape_render_command_picker_pass_plane(
-                    p_render_command_buffer,
+                    p_render_draw_command_buffer,
                     p_transform,
                     &p_rb->base.p_collider_->shape.as_plane,
                     object_id);
@@ -261,7 +313,7 @@ void cx_world_renderer_record_picker_pass_commands(
 
             case PHYSICS_COLLIDER_TYPE_sphere: {
                 cx_world_renderer_push_collider_shape_render_command_picker_pass_sphere(
-                    p_render_command_buffer,
+                    p_render_draw_command_buffer,
                     p_transform,
                     &p_rb->base.p_collider_->shape.as_sphere,
                     object_id);
@@ -270,7 +322,7 @@ void cx_world_renderer_record_picker_pass_commands(
 
             case PHYSICS_COLLIDER_TYPE_capsule: {
                 cx_world_renderer_push_collider_shape_render_command_picker_pass_capsule(
-                    p_render_command_buffer,
+                    p_render_draw_command_buffer,
                     p_transform,
                     &p_rb->base.p_collider_->shape.as_capsule,
                     object_id);
@@ -279,7 +331,7 @@ void cx_world_renderer_record_picker_pass_commands(
 
             case PHYSICS_COLLIDER_TYPE_hull: {
                 cx_world_renderer_push_collider_shape_render_command_picker_pass_hull(
-                    p_render_command_buffer,
+                    p_render_draw_command_buffer,
                     p_transform,
                     &p_rb->base.p_collider_->shape.as_hull,
                     object_id);
@@ -292,7 +344,7 @@ void cx_world_renderer_record_picker_pass_commands(
 }
 
 static void cx_world_renderer_init(void) {
-	static int b_done = 0;
+	static int b_done = CX_FALSE;
 
 	if (b_done) {
 		return;
@@ -320,31 +372,83 @@ static void cx_world_renderer_init(void) {
     cx_gfx_mesh_create(&mesh_data, CX_GFX_BUFFER_USAGE_static, &meshes.capsule_middle);
     cx_mesh_gen_free(&mesh_data);
 
-	uint8_t white_pixel[] = { 0xFF, 0xFF, 0xFF };
-	struct cx_image white_image = {
-		.width = 1,
-		.height = 1,
-		.pixel_data_format = {
-			.pixel_format = CX_PIXEL_FORMAT_rgb,
-			.pixel_type = CX_PIXEL_TYPE_u8
+	b_done = CX_TRUE;
+}
+
+void cx_world_renderer_push_forward_pass_command(
+	struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
+	const float* p_trs,
+	struct cx_material* p_material,
+	const struct cx_gfx_mesh* p_mesh) {
+
+	struct cx_shader* p_pipeline_shader =
+		cx_asset_cache_acquire(&p_material->pipeline_shader_asset_ref);
+
+	struct cx_gfx_shader_program_input_block* p_input_block =
+		&draw_shader_program_input_set_blocks[num_draw_shader_program_input_set_blocks++];
+
+	float* collider_trs = collider_transforms[num_collider_transforms++];
+
+	p_input_block->s_name = "blk_object";
+	p_input_block->p_data = collider_trs;
+	p_input_block->size = sizeof(float) * 16;
+
+	matrix_copy(p_trs, collider_trs);
+
+	struct cx_render_draw_command draw_command = {
+		.pipeline = {
+			.p_shader = p_pipeline_shader,
+			.state = p_material->pipeline_state
 		},
-		.p_pixel_data = white_pixel
+		.material_input_set = p_material->shader_program_input_set,
+		.draw_input_set = {
+			.p_blocks = p_input_block,
+			.num_blocks = 1
+		},
+		.p_mesh = p_mesh
 	};
+	cx_render_draw_command_buffer_push(p_render_draw_command_buffer, &draw_command);
+}
 
-	cx_gfx_texture_create(&texture_white_1x1, white_image.width, white_image.height, CX_PIXEL_FORMAT_rgb);
-	cx_gfx_texture_set_data(&texture_white_1x1, white_image.p_pixel_data, &white_image.pixel_data_format);
+void cx_world_renderer_push_object_id_pass_command(
+	struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
+	const float* p_trs,
+	uint32_t object_id,
+	const struct cx_gfx_mesh* p_mesh) {
 
-    CX_COLOR_R(color_collider) = 0.875f;
-    CX_COLOR_G(color_collider) = 0.627f;
-    CX_COLOR_B(color_collider) = 0.000f;
-    CX_COLOR_A(color_collider) = 1.000f;
+	struct cx_shader* p_shader = cx_asset_cache_acquire(&g_object_id_shader_asset_ref);
 
-    CX_COLOR_R(color_rigidbody) = 0.875f;
-    CX_COLOR_G(color_rigidbody) = 0.412f;
-    CX_COLOR_B(color_rigidbody) = 0.729f;
-    CX_COLOR_A(color_rigidbody) = 1.000f;
+    struct cx_world_renderer_object_picker_object_data* p_object_data =
+        &picker_pass_object_data[num_picker_pass_object_data++];
 
-	b_done = 1;
+	struct cx_gfx_shader_program_input_block* p_input_block =
+		&draw_shader_program_input_set_blocks[num_draw_shader_program_input_set_blocks++];
+
+	p_input_block->s_name = "blk_object";
+	p_input_block->p_data = p_object_data;
+	p_input_block->size = sizeof(*p_object_data);
+
+	matrix_copy(p_trs, p_object_data->transform);
+    p_object_data->object_id = object_id;
+
+	struct cx_render_draw_command draw_command = {
+		.pipeline = {
+			.p_shader = p_shader,
+			.state = {
+				.flags =
+					CX_RENDER_PIPELINE_FLAG_depth_test_enabled |
+					CX_RENDER_PIPELINE_FLAG_depth_writes_enabled,
+				.depth_test_func = CX_DEPTH_TEST_FUNC_always,
+				.cull_mode = CX_CULL_MODE_back
+			}
+		},
+		.draw_input_set = {
+			.p_blocks = p_input_block,
+			.num_blocks = 1
+		},
+		.p_mesh = p_mesh
+	};
+	cx_render_draw_command_buffer_push(p_render_draw_command_buffer, &draw_command);
 }
 
 void cx_world_renderer_make_entity_collider_trs_plane(
@@ -367,39 +471,29 @@ void cx_world_renderer_make_entity_collider_trs_plane(
 }
 
 void cx_world_renderer_push_collider_shape_render_command_forward_pass_plane(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_plane* p_plane,
-    const struct cx_color* p_color) {
+    struct cx_material* p_material) {
     
-    float* p_collider_trs = collider_transforms[collider_transforms_len++];
-    cx_world_renderer_make_entity_collider_trs_plane(p_transform, p_plane, p_collider_trs);
-                                                                                                            
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.plane,
-        .p_object_data = p_collider_trs,
-        .p_material_data = p_color,
-		.p_opaque_resources = { &texture_white_1x1 },
-		.num_opaque_params = 1
-    }));
+    float collider_trs[16];
+    cx_world_renderer_make_entity_collider_trs_plane(p_transform, p_plane, collider_trs);
+    
+	cx_world_renderer_push_forward_pass_command(
+		p_render_draw_command_buffer, collider_trs, p_material, &meshes.plane);
 }
 
 void cx_world_renderer_push_collider_shape_render_command_picker_pass_plane(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_plane* p_plane,
     uint32_t object_id) {
     
-    struct cx_world_renderer_object_picker_object_data* p_object_data =
-        &picker_pass_object_data[p_render_command_buffer->num];
+	float collider_trs[16];
+    cx_world_renderer_make_entity_collider_trs_plane(p_transform, p_plane, collider_trs);
 
-    cx_world_renderer_make_entity_collider_trs_plane(p_transform, p_plane, p_object_data->transform);
-    p_object_data->object_id = object_id;
-
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.plane,
-        .p_object_data = p_object_data,
-    }));
+	cx_world_renderer_push_object_id_pass_command(
+		p_render_draw_command_buffer, collider_trs, object_id, &meshes.plane);
 }
 
 void cx_world_renderer_make_entity_collider_trs_sphere(
@@ -418,39 +512,29 @@ void cx_world_renderer_make_entity_collider_trs_sphere(
 }
 
 void cx_world_renderer_push_collider_shape_render_command_forward_pass_sphere(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_sphere* p_sphere,
-    const struct cx_color* p_color) {
+    struct cx_material* p_material) {
 
-    float* p_collider_trs = collider_transforms[collider_transforms_len++];
-    cx_world_renderer_make_entity_collider_trs_sphere(p_transform, p_sphere, p_collider_trs);
-
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.sphere,
-        .p_object_data = p_collider_trs,
-        .p_material_data = p_color,
-		.p_opaque_resources = { &texture_white_1x1 },
-		.num_opaque_params = 1
-    }));
+    float collider_trs[16];
+    cx_world_renderer_make_entity_collider_trs_sphere(p_transform, p_sphere, collider_trs);
+    
+	cx_world_renderer_push_forward_pass_command(
+		p_render_draw_command_buffer, collider_trs, p_material, &meshes.sphere);
 }
 
 void cx_world_renderer_push_collider_shape_render_command_picker_pass_sphere(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_sphere* p_sphere,
     uint32_t object_id) {
     
-    struct cx_world_renderer_object_picker_object_data* p_object_data =
-        &picker_pass_object_data[p_render_command_buffer->num];
+	float collider_trs[16];
+    cx_world_renderer_make_entity_collider_trs_sphere(p_transform, p_sphere, collider_trs);
 
-    cx_world_renderer_make_entity_collider_trs_sphere(p_transform, p_sphere, p_object_data->transform);
-    p_object_data->object_id = object_id;
-
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.sphere,
-        .p_object_data = p_object_data,
-    }));
+	cx_world_renderer_push_object_id_pass_command(
+		p_render_draw_command_buffer, collider_trs, object_id, &meshes.sphere);
 }
 
 void cx_world_renderer_make_entity_collider_trs_capsule(
@@ -493,106 +577,66 @@ void cx_world_renderer_make_entity_collider_trs_capsule(
 }
 
 void cx_world_renderer_push_collider_shape_render_command_forward_pass_capsule(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_capsule* p_capsule,
-    const struct cx_color* p_color) {
+    struct cx_material* p_material) {
 
-    float* p_collider_cap_p0_trs = collider_transforms[collider_transforms_len++];
-    float* p_collider_cap_p1_trs = collider_transforms[collider_transforms_len++];
-    float* p_collider_cap_middle_trs = collider_transforms[collider_transforms_len++];
+    float collider_cap_p0_trs[16];
+    float collider_cap_p1_trs[16];
+    float collider_middle_trs[16];
     
     cx_world_renderer_make_entity_collider_trs_capsule(
-        p_transform, p_capsule, p_collider_cap_p0_trs, p_collider_cap_p1_trs, p_collider_cap_middle_trs);
+		p_transform, p_capsule, collider_cap_p0_trs, collider_cap_p1_trs, collider_middle_trs);
+    
+	cx_world_renderer_push_forward_pass_command(
+		p_render_draw_command_buffer, collider_cap_p0_trs, p_material, &meshes.capsule_cap_p0);
 
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.capsule_cap_p1,
-        .p_object_data = p_collider_cap_p1_trs,
-        .p_material_data = p_color,
-		.p_opaque_resources = { &texture_white_1x1 },
-		.num_opaque_params = 1
-    }));
-    
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.capsule_cap_p0,
-        .p_object_data = p_collider_cap_p0_trs,
-        .p_material_data = p_color,
-		.p_opaque_resources = { &texture_white_1x1 },
-		.num_opaque_params = 1
-    }));
-    
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.capsule_middle,
-        .p_object_data = p_collider_cap_middle_trs,
-        .p_material_data = p_color,
-		.p_opaque_resources = { &texture_white_1x1 },
-		.num_opaque_params = 1
-    }));
+	cx_world_renderer_push_forward_pass_command(
+		p_render_draw_command_buffer, collider_cap_p1_trs, p_material, &meshes.capsule_cap_p1);
+
+	cx_world_renderer_push_forward_pass_command(
+		p_render_draw_command_buffer, collider_middle_trs, p_material, &meshes.capsule_middle);
 }
 
 void cx_world_renderer_push_collider_shape_render_command_picker_pass_capsule(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_capsule* p_capsule,
     uint32_t object_id) {
+
+    float collider_cap_p0_trs[16];
+    float collider_cap_p1_trs[16];
+    float collider_middle_trs[16];
     
-    struct cx_world_renderer_object_picker_object_data* p_object_data_cap_p0 =
-        &picker_pass_object_data[p_render_command_buffer->num + 0];
-
-    struct cx_world_renderer_object_picker_object_data* p_object_data_cap_p1 =
-        &picker_pass_object_data[p_render_command_buffer->num + 1];
-
-    struct cx_world_renderer_object_picker_object_data* p_object_data_middle =
-        &picker_pass_object_data[p_render_command_buffer->num + 2];
-
     cx_world_renderer_make_entity_collider_trs_capsule(
-        p_transform,
-        p_capsule,
-        p_object_data_cap_p0->transform,
-        p_object_data_cap_p1->transform,
-        p_object_data_middle->transform);
+		p_transform, p_capsule, collider_cap_p0_trs, collider_cap_p1_trs, collider_middle_trs);
 
-    p_object_data_cap_p0->object_id =
-    p_object_data_cap_p1->object_id =
-    p_object_data_middle->object_id = object_id;
+	cx_world_renderer_push_object_id_pass_command(
+		p_render_draw_command_buffer, collider_cap_p0_trs, object_id, &meshes.capsule_cap_p0);
 
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.sphere,
-        .p_object_data = p_object_data_cap_p0,
-    }));
+	cx_world_renderer_push_object_id_pass_command(
+		p_render_draw_command_buffer, collider_cap_p1_trs, object_id, &meshes.capsule_cap_p1);
 
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.sphere,
-        .p_object_data = p_object_data_cap_p1,
-    }));
-
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = &meshes.sphere,
-        .p_object_data = p_object_data_middle,
-    }));
+	cx_world_renderer_push_object_id_pass_command(
+		p_render_draw_command_buffer, collider_middle_trs, object_id, &meshes.capsule_middle);
 }
 
 void cx_world_renderer_push_collider_shape_render_command_forward_pass_hull(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_hull* p_hull,
-    const struct cx_color* p_color) {
+    struct cx_material* p_material) {
 
     struct cx_gfx_mesh* p_hull_mesh;
     cx_world_renderer_get_physics_hull_mesh(p_hull, &p_hull_mesh);
 
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = p_hull_mesh,
-        .p_object_data = p_transform->world_trs_matrix,
-        .p_material_data = p_color,
-		.p_opaque_resources = { &texture_white_1x1 },
-		.num_opaque_params = 1
-    }));
-    
+	cx_world_renderer_push_forward_pass_command(
+		p_render_draw_command_buffer, p_transform->world_trs_matrix, p_material, p_hull_mesh);
 }
 
 void cx_world_renderer_push_collider_shape_render_command_picker_pass_hull(
-    struct cx_render_command_buffer* p_render_command_buffer,
+    struct cx_render_draw_command_buffer* p_render_draw_command_buffer,
     const struct transform* p_transform,
     const struct physics_hull* p_hull,
     uint32_t object_id) {
@@ -600,16 +644,8 @@ void cx_world_renderer_push_collider_shape_render_command_picker_pass_hull(
     struct cx_gfx_mesh* p_hull_mesh;
     cx_world_renderer_get_physics_hull_mesh(p_hull, &p_hull_mesh);
 
-    struct cx_world_renderer_object_picker_object_data* p_object_data =
-        &picker_pass_object_data[p_render_command_buffer->num];
-
-    matrix_copy(p_transform->world_trs_matrix, p_object_data->transform);
-    p_object_data->object_id = object_id;
-
-    cx_render_command_buffer_push(p_render_command_buffer, &((struct cx_render_command) {
-        .p_mesh = p_hull_mesh,
-        .p_object_data = p_object_data,
-    }));
+	cx_world_renderer_push_object_id_pass_command(
+		p_render_draw_command_buffer, p_transform->world_trs_matrix, object_id, p_hull_mesh);
 }
 
 void cx_world_renderer_get_physics_hull_mesh(const struct physics_hull* p_hull, struct cx_gfx_mesh** pp_out) {

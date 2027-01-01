@@ -195,8 +195,8 @@ else
     endif
     SRC_FILTER_TAGS    += posix x11
     CMD_RUN             = ./$(1)
-    CMD_MKDIR          := mkdir -p $(1)
-    CMD_RMDIR          := rm -rf $(1)
+    CMD_MKDIR           = mkdir -p $(1)
+    CMD_RMDIR           = rm -rf $(1)
 endif
 
 CFLAGS += -I$(TARGET_SRC_DIR)

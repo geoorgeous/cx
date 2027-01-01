@@ -17,12 +17,15 @@
 #include "cx_font.h"
 #include "cx_gfx_context.h"
 #include "cx_gfx_framebuffer.h"
-#include "cx_gfx_program.h"
+#include "cx_gfx_mesh.h"
+#include "cx_gfx_render_pass.h"
 #include "cx_gfx_texture.h"
 #include "cx_image.h"
 #include "cx_logging.h"
+#include "cx_material.h"
 #include "cx_pixel_format.h"
 #include "cx_platform_time.h"
+#include "cx_shader.h"
 #include "cx_text_mesher.h"
 #include "cx_texture.h"
 #include "cx_texture_atlas_layout.h"
@@ -31,7 +34,6 @@
 #include "gl.h"
 #include "input.h"
 #include "keys.h"
-#include "material.h"
 #include "matrix.h"
 #include "mouse_buttons.h"
 #include "platform_window.h"
@@ -75,8 +77,8 @@ static struct {
     enum cx_framebuffer_resize_mode fb_resize_mode;
     enum cx_framebuffer_present_mode fb_present_mode;
 
-	struct cx_gfx_program screen_quad_program;
-	struct cx_gfx_program_opaque_param screen_quad_program_opaque_param_texture;
+	struct cx_asset_ref asset_ref_shader_screen_quad;
+	struct cx_gfx_mesh dummy_mesh;
 
 	struct cx_asset_package builtin_asset_pkg;
 	struct cx_asset_ref console_font_ref;
@@ -125,9 +127,9 @@ int cx_app_init(
         }
     }
 
-	cx_result result;
-
 	srand((unsigned int)time(CX_NULL));
+
+	cx_result result;
 
 	result = platform_window_create(
 		window_width, window_height,
@@ -163,30 +165,13 @@ int cx_app_init(
 
 	// create screen shader program
 	
-	struct cx_gfx_program_source program_screen_source = {
-		.s_vertex_stage_source = "#version 330 core\n"
-			"out vec2 v_texcoords;\n"
-			"void main() {\n"
-				"vec2 vertices[3] = vec2[3](vec2(-1, -1), vec2(3, -1), vec2(-1, 3));\n"
-				"gl_Position = vec4(vertices[gl_VertexID], 0, 1);\n"
-				"v_texcoords = 0.5 * gl_Position.xy + vec2(0.5);\n"
-			"}",
-		.s_fragment_stage_source = "#version 330 core\n"
-		"uniform sampler2D u_texture;\n"
-		"in vec2 v_texcoords;\n"
-		"out vec4 f_color;\n"
-		"void main() {\n"
-			"f_color = texture(u_texture, v_texcoords);\n"
-		"}"
-	};
 
-	cx_gfx_program_create(&cx_app.screen_quad_program);
-	cx_gfx_program_build(&cx_app.screen_quad_program, &program_screen_source);
-
-	cx_gfx_program_refl_opaque_param(
-		&cx_app.screen_quad_program,
-		"u_texture",
-		&cx_app.screen_quad_program_opaque_param_texture);
+	// TODO(george): for materials that are saved (like entity mesh materials) we need to make sure that the shaders
+	//     they use are also saved assets. for other built-in shaders, they don't necessarily need to be saved, like
+	//     screen-quad, mesh-picker, or UI shaders
+	// TODO(george): refactor screen quad code to use new material/shader
+	// TODO(george): refactor mesh picker code to use new material/shader
+	// TODO(george): refactor world renderer to use new material and render param code
 
 	cx_asset_register_type(CX_ASSET_TYPE_IMAGE, "image", sizeof(struct cx_image),
 		cx_image_asset_serialize, cx_image_asset_deserialize, CX_NULL, cx_image_asset_destroy);
@@ -197,8 +182,14 @@ int cx_app_init(
 		cx_texture_asset_enumerate_dependencies,
 		cx_texture_asset_free);
 
-	cx_asset_register_type(CX_ASSET_TYPE_MATERIAL, "material", sizeof(struct material),
-		material_asset_serialize, material_asset_deserialize, material_asset_enumerate_dependencies, CX_NULL);
+	cx_asset_register_type(CX_ASSET_TYPE_SHADER, "shader", sizeof(struct cx_shader), 
+		cx_shader_asset_serialize, cx_shader_asset_deserialize, CX_NULL, cx_shader_asset_free);
+
+	cx_asset_register_type(CX_ASSET_TYPE_MATERIAL, "material", sizeof(struct cx_material),
+		cx_material_asset_serialize, 
+		cx_material_asset_deserialize,
+		cx_material_asset_enumerate_dependencies,
+		cx_material_asset_free);
 	
 	cx_asset_register_type(CX_ASSET_TYPE_STATIC_MESH, "static_mesh", sizeof(struct static_mesh),
 		static_mesh_asset_serialize,
@@ -233,7 +224,20 @@ int cx_app_init(
 			.f_find_asset_by_name = cx_asset_source_find_package_asset_by_name,
 			.f_try_deserialize_asset = cx_asset_source_deserialize_package_asset
 		});
+	}
 
+	input_init();
+
+	input_event_subscribe(INPUT_EVENT_key, on_key, 0);
+	
+	cx_console_init(cx_console_get());
+
+	CX_NEW_CONSOLE_COMMAND("quit", "Close application", console_command_quit, CX_NULL, CX_CONSOLE_COMMAND_NO_PARAMS);
+	CX_NEW_CONSOLE_COMMAND_ALIAS("q", "quit");
+	
+	f_init(argc, argv);
+	
+	{
 		cx_asset_cache_find_by_name(CX_ASSET_TYPE_FONT, "default_8x14", &cx_app.console_font_ref);
 		struct cx_font* p_font = cx_asset_cache_acquire(&cx_app.console_font_ref);
 
@@ -255,18 +259,17 @@ int cx_app_init(
 			&font_atlas_image.pixel_data_format);
 
 		free(font_atlas_image.p_pixel_data);
-
-		cx_console_init(cx_console_get());
-
-		CX_NEW_CONSOLE_COMMAND("quit", "Close application", console_command_quit, CX_NULL, CX_CONSOLE_COMMAND_NO_PARAMS);
-		CX_NEW_CONSOLE_COMMAND_ALIAS("q", "quit");
 	}
 
-	input_init();
+	cx_asset_cache_find_by_name(CX_ASSET_TYPE_SHADER, "shader_screen_quad", &cx_app.asset_ref_shader_screen_quad);
+	struct cx_shader* p_shader = cx_asset_cache_acquire(&cx_app.asset_ref_shader_screen_quad);
+	cx_shader_load_device_program(p_shader);
 
-	input_event_subscribe(INPUT_EVENT_key, on_key, 0);
-
-	f_init(argc, argv);
+	const struct cx_mesh_data dummy_mesh_data = {
+		.layout.draw_mode = CX_MESH_DRAW_MODE_triangles,
+		.vertex_count = 3
+	};
+	cx_gfx_mesh_create(&dummy_mesh_data, CX_GFX_BUFFER_USAGE_static, &cx_app.dummy_mesh);
 
 	return 0;
 }
@@ -541,43 +544,41 @@ void cx_app_tick(double t) {
 }
 
 void cx_app_draw_console(void) {
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    struct cx_font_render_data font_render_data = {
-        .p_font = cx_asset_cache_acquire(&cx_app.console_font_ref),
-        .p_glyph_texture = &cx_app.console_font_glyph_atlas_texture,
-        .p_glyph_atlas_layout = &cx_app.console_font_glyph_atlas_layout
-    };
+	struct cx_font_render_data font_render_data = {
+		.p_font = cx_asset_cache_acquire(&cx_app.console_font_ref),
+		.p_glyph_texture = &cx_app.console_font_glyph_atlas_texture,
+		.p_glyph_atlas_layout = &cx_app.console_font_glyph_atlas_layout
+	};
 
-    float projection_matrix[16];
-    float view_matrix[16];
+	float projection_matrix[16];
+	float view_matrix[16];
 
-    matrix_make_orthographic_projection(
-         0,
-        (float)cx_app.fb_width,
-        (float)cx_app.fb_height,
-         0,
-        -1,
-         1,
-        projection_matrix);
-    matrix_make_identity(view_matrix);
+	matrix_make_orthographic_projection(
+		 0,
+		(float)cx_app.primary_framebuffer_texture_color.width_,
+		(float)cx_app.primary_framebuffer_texture_color.height_,
+		 0,
+		-1,
+		 1,
+		projection_matrix);
+	matrix_make_identity(view_matrix);
 
-    cx_console_view_draw(cx_console_get(),
-        &font_render_data,
-        &cx_app.primary_framebuffer,
-        cx_app.fb_width,
-        cx_app.fb_height,
-        projection_matrix, view_matrix);
+	cx_console_view_draw(cx_console_get(),
+		&font_render_data,
+		&cx_app.primary_framebuffer,
+		cx_app.primary_framebuffer_texture_color.width_,
+		cx_app.primary_framebuffer_texture_color.height_,
+		projection_matrix, view_matrix);
 }
 
 void cx_app_present(void) {
     uint32_t window_size[2];
     platform_window_size(&cx_app.window, &window_size[0], &window_size[1]);
 
-    cx_gfx_framebuffer_bind(cx_gfx_context_get_backbuffer(&cx_app.gfx_context));
-
-    GLint vpx, vpy, vpw, vph;
+    int32_t vpx, vpy, vpw, vph;
 
     switch (cx_app.fb_present_mode) {
         default:
@@ -585,17 +586,17 @@ void cx_app_present(void) {
             // stretch framebuffer to window
             vpx = 0;
             vpy = 0;
-            vpw = (GLsizei)window_size[0];
-            vph = (GLsizei)window_size[1];
+            vpw = (int32_t)window_size[0];
+            vph = (int32_t)window_size[1];
             break;
         }
 
         case CX_FRAMEBUFFER_PRESENT_MODE_center: {
             // center framebuffer
-            vpw = (GLsizei)cx_app.fb_width;
-            vph = (GLsizei)cx_app.fb_height;
-            vpx = ((GLint)window_size[0] - vpw) / 2;
-            vpy = ((GLint)window_size[1] - vph) / 2;
+            vpw = (int32_t)cx_app.fb_width;
+            vph = (int32_t)cx_app.fb_height;
+            vpx = ((int32_t)window_size[0] - vpw) / 2;
+            vpy = ((int32_t)window_size[1] - vph) / 2;
             break;
         }
 
@@ -604,10 +605,10 @@ void cx_app_present(void) {
             const float scaley = (float)window_size[1] / (float)cx_app.fb_height;
             const float scale = scalex > scaley ? scaley : scalex;
             const int iscale = CX_MAX(1, (int)scale);
-            vpw = (GLsizei)cx_app.fb_width * iscale;
-            vph = (GLsizei)cx_app.fb_height * iscale;
-            vpx = ((GLint)window_size[0] - vpw) / 2;
-            vpy = ((GLint)window_size[1] - vph) / 2;
+            vpw = (int32_t)cx_app.fb_width * iscale;
+            vph = (int32_t)cx_app.fb_height * iscale;
+            vpx = ((int32_t)window_size[0] - vpw) / 2;
+            vpy = ((int32_t)window_size[1] - vph) / 2;
             break;
         }
 
@@ -615,31 +616,39 @@ void cx_app_present(void) {
             const float scalex = (float)window_size[0] / (float)cx_app.fb_width;
             const float scaley = (float)window_size[1] / (float)cx_app.fb_height;
             const float scale = scalex > scaley ? scaley : scalex;
-            vpw = (GLsizei)((float)cx_app.fb_width * scale);
-            vph = (GLsizei)((float)cx_app.fb_height * scale);
-            vpx = ((GLint)window_size[0] - vpw) / 2;
-            vpy = ((GLint)window_size[1] - vph) / 2;
+            vpw = (int32_t)((float)cx_app.fb_width * scale);
+            vph = (int32_t)((float)cx_app.fb_height * scale);
+            vpx = ((int32_t)window_size[0] - vpw) / 2;
+            vpy = ((int32_t)window_size[1] - vph) / 2;
             break;
         }
     }
 
-    glViewport(vpx, vpy, vpw, vph);
+	struct cx_gfx_shader_program_input_texture shader_input_texture = {
+		.s_name = "u_texture",
+		.p_texture = &cx_app.primary_framebuffer_texture_color
+	};
 
-    glClearColor(0, 0, 0, 0);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	struct cx_gfx_render_pass render_pass_screen_quad = {
+		.p_framebuffer = cx_gfx_context_get_backbuffer(&cx_app.gfx_context),
+		.viewport = { vpx, vpy, vpw, vph },
+		.clear_flags =
+			CX_GFX_RENDER_TARGET_CLEAR_FLAG_color |
+			CX_GFX_RENDER_TARGET_CLEAR_FLAG_depth,
+		.pass_input_set = {
+			.p_textures = &shader_input_texture,
+			.num_textures = 1
+		}
+	};
 
-    cx_gfx_program_bind(&cx_app.screen_quad_program);
+	struct cx_render_draw_command draw_command_screen_quad = {
+		.pipeline = {
+			.p_shader = cx_asset_ref_get(&cx_app.asset_ref_shader_screen_quad)
+		},
+		.p_mesh = &cx_app.dummy_mesh
+	};
 
-    cx_gfx_program_opaque_param_bind_resource(&((struct cx_gfx_program_opaque_param_binding){
-        .p_param = &cx_app.screen_quad_program_opaque_param_texture,
-        .p_resource = &cx_app.primary_framebuffer_texture_color
-    }));
-
-    GLuint gl_empty_vao;
-    glGenVertexArrays(1, &gl_empty_vao);
-    glBindVertexArray(gl_empty_vao);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glDeleteVertexArrays(1, &gl_empty_vao);
+	cx_gfx_render_pass_execute(&render_pass_screen_quad, &draw_command_screen_quad, 1);
 
     cx_gfx_context_swap_buffers(&cx_app.gfx_context);
 }
