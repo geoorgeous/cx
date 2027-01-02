@@ -426,7 +426,7 @@ void platform_window_size(
 
 cx_result x11_init_connection(void) {
 	if (p_x11_display) {
-		return CX_ERROR_SUCCESS;
+		return CX_SUCCESS;
 	}
 
 	p_x11_display = XOpenDisplay(NULL);
