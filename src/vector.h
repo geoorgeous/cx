@@ -7,6 +7,7 @@
 
 #include "math_utils.h"
 
+#define CX_VEC(...) ((const float[]) { __VA_ARGS__ })
 #define CX_VEC3(X, Y, Z) ((const float[3]){ (X), (Y), (Z) })
 #define CX_VEC3_ZERO CX_VEC3(0, 0, 0)
 #define CX_VEC3_ONE CX_VEC3(1, 1, 1)
