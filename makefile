@@ -199,7 +199,6 @@ else
     CMD_RMDIR           = rm -rf $(1)
 endif
 
-CFLAGS += -I$(TARGET_SRC_DIR)
 LDLIBS := $(addprefix -l,$(LDLIBS))
 
 SRC_COMMON = $(wildcard $(SRC_DIR)/*.c)
