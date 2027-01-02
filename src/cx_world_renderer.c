@@ -372,6 +372,57 @@ static void cx_world_renderer_init(void) {
     cx_gfx_mesh_create(&mesh_data, CX_GFX_BUFFER_USAGE_static, &meshes.capsule_middle);
     cx_mesh_gen_free(&mesh_data);
 
+	struct cx_asset_ref material_shader_asset_ref;
+	cx_asset_cache_find_by_name(CX_ASSET_TYPE_SHADER, "shader_flat", &material_shader_asset_ref);
+
+	struct cx_render_pipeline_state render_pipeline_state = {
+		.flags =
+			CX_RENDER_PIPELINE_FLAG_depth_test_enabled |
+			CX_RENDER_PIPELINE_FLAG_depth_writes_enabled,
+		.depth_test_func = CX_DEPTH_TEST_FUNC_less,
+		.cull_mode = CX_CULL_MODE_back
+	};
+
+	struct cx_material_block_member_info block_member_info = {
+		.s_name = "u_color",
+		.type = CX_GFX_SHADER_PROGRAM_VALUE_TYPE_ivec3
+	};
+
+	struct cx_material_block_info block_info = {
+		.s_name = "blk_material_properties",
+		.p_members = &block_member_info,
+		.num_members = 1
+	};
+
+	struct cx_material_property_info material_property_info = {
+		.p_blocks = &block_info,
+		.num_blocks = 1
+	};
+
+	cx_material_create(
+		&material_shader_asset_ref,
+		&render_pipeline_state,
+		&material_property_info,
+		&material_physics_collider);
+
+	cx_material_set_block_member(
+		&material_physics_collider,
+		"blk_material_properties",
+		"u_color",
+		CX_VEC(0.875f, 0.627f, 0, 1.0f));
+
+	cx_material_create(
+		&material_shader_asset_ref,
+		&render_pipeline_state,
+		&material_property_info,
+		&material_physics_rigidbody);
+
+	cx_material_set_block_member(
+		&material_physics_rigidbody,
+		"blk_material_properties",
+		"u_color",
+		CX_VEC(0.875f, 0.412f, 0.729f, 1.0f));
+
 	b_done = CX_TRUE;
 }
 
